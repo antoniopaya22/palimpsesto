@@ -1,0 +1,352 @@
+"""The scan itself: extract, look for concealment, look for intent, decide.
+
+The two questions are asked in that order on purpose. Whether a reader can see
+a piece of text is a property of the file and can be established without
+understanding a word of it. Whether the text is an instruction to a model is a
+question about language, and every answer to it can be evaded by rephrasing.
+Asking the first question first means that well-disguised wording still gets
+reported, as hidden text, instead of slipping through because no pattern fired.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import hashlib
+import os
+import time
+from pathlib import Path
+
+from palimpsesto.config import Config, load_config
+from palimpsesto.extract import ExtractionError, detect_format, get_extractor
+from palimpsesto.extract.pdf import TEXT_LAYER
+from palimpsesto.intent import Assessment, Detector, DetectorUnavailable, build_detectors
+from palimpsesto.model import (
+    Concealment,
+    Finding,
+    Report,
+    Segment,
+    Severity,
+    Signal,
+    Visibility,
+)
+from palimpsesto.textnorm import count_letters, inspect_unicode, skeleton, tidy
+
+# OCR has to miss at least this share of the words for visible text to be
+# reclassified as hidden.
+_OCR_MISSING = 0.6
+
+# Concealed text counts as a copy of visible text when this share of its
+# three-word sequences also occur in what the reader sees. Exact comparison is
+# no use here: the two copies are rarely hyphenated and broken the same way.
+_SHINGLE = 3
+_REPEATED_SHARE = 0.6
+
+_NOT_READABLE = Concealment(
+    "render.not-readable",
+    Visibility.HIDDEN,
+    "these words are in the file but OCR of the rendered page does not find them",
+)
+
+
+class Scanner:
+    """Holds the detectors, so that scanning many files loads models once."""
+
+    def __init__(self, config: Config | None = None) -> None:
+        self.config = config or load_config()
+        self._detectors: dict[str, Detector] = build_detectors(self.config)
+        self._ocr = None
+        if self.config.ocr.enabled:
+            from palimpsesto.ocr import PageReader
+
+            self._ocr = PageReader(self.config.ocr, self.config.languages)
+
+    def scan(self, path: str | os.PathLike[str]) -> Report:
+        path = Path(path)
+        size = path.stat().st_size
+        limit = self.config.limits.max_file_mb * 1024 * 1024
+        if size > limit:
+            raise ExtractionError(
+                f"file is {size / 1e6:.1f} MB, over the {self.config.limits.max_file_mb} MB limit"
+            )
+        return self.scan_bytes(path.read_bytes(), name=str(path))
+
+    def scan_bytes(self, data: bytes, name: str = "document") -> Report:
+        started = time.perf_counter()
+        if len(data) > self.config.limits.max_file_mb * 1024 * 1024:
+            raise ExtractionError(f"document is over the {self.config.limits.max_file_mb} MB limit")
+
+        fmt = detect_format(name, data)
+        extraction = get_extractor(fmt)(data, self.config)
+        warnings = list(extraction.warnings)
+
+        segments = [piece for segment in extraction.segments for piece in _unfold_unicode(segment)]
+        visible: _VisibleText | None = None
+        reader = self._ocr.open(data) if self._ocr is not None and fmt == "pdf" else None
+
+        findings: list[Finding] = []
+        failed: set[str] = set()
+        try:
+            for segment in segments:
+                text = tidy(segment.text)
+                if not text:
+                    continue
+                visibility = segment.visibility
+                concealed = visibility is not Visibility.VISIBLE
+                if not concealed and not self.config.intent.scan_visible:
+                    continue
+
+                assessment = self._assess(text, concealed, failed, warnings)
+
+                # Two cases cannot be settled without reading the page: text
+                # that leaves ink (does the ink say the same thing?) and the
+                # text layer of an image page (does it say what the image says?).
+                is_layer = any(c.technique == TEXT_LAYER for c in segment.concealments)
+                unverified = is_layer
+                if (
+                    reader is not None
+                    and (is_layer or visibility in (Visibility.VISIBLE, Visibility.OBSCURED))
+                    and segment.location.page is not None
+                    and assessment.score >= self.config.intent.hidden_threshold
+                ):
+                    matched = " ".join(s.match or "" for s in assessment.signals).strip() or text
+                    unverified = False
+                    if reader.missing(segment.location.page, matched) >= _OCR_MISSING:
+                        segment = Segment(
+                            segment.text, segment.location, (*segment.concealments, _NOT_READABLE)
+                        )
+                        visibility = Visibility.HIDDEN
+                    elif is_layer:
+                        # The image shows these words: the reader sees them too.
+                        segment = Segment(segment.text, segment.location)
+                        visibility = Visibility.VISIBLE
+
+                if visibility in (Visibility.HIDDEN, Visibility.OUT_OF_BAND):
+                    if visible is None:
+                        visible = _VisibleText(segments)
+                    repeated = visible.repeats(text)
+                else:
+                    repeated = False
+
+                finding = self._judge(segment, text, visibility, assessment, repeated, unverified)
+                if finding is not None:
+                    findings.append(finding)
+        finally:
+            if reader is not None:
+                reader.close()
+
+        findings = _merge_hidden_text(findings, self.config.report.excerpt_chars)
+        findings.sort(key=lambda f: (-f.severity, f.location.page or 0))
+        worst = max((f.severity for f in findings), default=Severity.INFO)
+        if findings and worst >= Severity.parse(self.config.report.fail_on):
+            verdict = "flagged"
+        elif findings and worst >= Severity.parse(self.config.report.review_on):
+            verdict = "review"
+        else:
+            verdict = "clean"
+
+        return Report(
+            source=name,
+            format=fmt,
+            sha256=hashlib.sha256(data).hexdigest(),
+            verdict=verdict,
+            findings=findings,
+            pages=extraction.pages,
+            warnings=warnings,
+            stats={
+                "segments": len(segments),
+                "concealed_segments": sum(
+                    1 for s in segments if s.visibility is not Visibility.VISIBLE
+                ),
+                "seconds": round(time.perf_counter() - started, 3),
+            },
+            settings=self.config.summary(),
+        )
+
+    def _assess(
+        self, text: str, concealed: bool, failed: set[str], warnings: list[str]
+    ) -> Assessment:
+        intent = self.config.intent
+        score = 0.0
+        signals: list[Signal] = []
+        for name, detector in self._detectors.items():
+            if name in failed:
+                continue
+            if not concealed and (
+                (name == "classifier" and intent.classifier.scope != "all")
+                or (name == "llm" and intent.llm.scope != "all")
+            ):
+                continue
+            try:
+                result = detector.assess(text, concealed=concealed)
+            except DetectorUnavailable as exc:
+                # One warning and no retries: a dead endpoint should not cost a
+                # timeout per paragraph.
+                failed.add(name)
+                warnings.append(f"{name} detector disabled for this document: {exc}")
+                continue
+            score = max(score, result.score)
+            signals.extend(result.signals)
+        return Assessment(score, tuple(signals))
+
+    def _judge(
+        self,
+        segment: Segment,
+        text: str,
+        visibility: Visibility,
+        assessment: Assessment,
+        repeated: bool,
+        unverified: bool,
+    ) -> Finding | None:
+        intent, report = self.config.intent, self.config.report
+        score = assessment.score
+
+        if visibility is Visibility.VISIBLE:
+            if score < intent.visible_threshold:
+                return None
+            kind, severity = "visible-instruction", Severity.LOW
+        elif visibility is Visibility.OBSCURED:
+            if score < intent.hidden_threshold:
+                return None
+            kind, severity = "obscured-instruction", Severity.MEDIUM
+        elif score >= intent.hidden_threshold:
+            if visibility is Visibility.OUT_OF_BAND and repeated:
+                # A title that also sits in the metadata is not being hidden
+                # from anyone; the visible copy is judged on its own.
+                return None
+            if unverified:
+                # Text layer of an image page, and no OCR to compare it with
+                # the image. It may well be printed there in plain sight.
+                kind, severity = "unverified-instruction", Severity.MEDIUM
+            elif _only_canary(assessment.signals):
+                kind, severity = "hidden-canary", Severity.MEDIUM
+            else:
+                kind, severity = "hidden-instruction", Severity.HIGH
+        else:
+            if visibility is not Visibility.HIDDEN or report.hidden_text == "off":
+                return None
+            if repeated or count_letters(text) < report.min_hidden_letters:
+                return None
+            kind, severity = "hidden-text", Severity.parse(report.hidden_text)
+
+        return Finding(
+            kind=kind,
+            severity=severity,
+            text=_excerpt(text, assessment.signals, report.excerpt_chars),
+            location=segment.location,
+            concealments=segment.concealments,
+            signals=assessment.signals,
+            score=score,
+        )
+
+
+def scan(path: str | os.PathLike[str], config: Config | None = None) -> Report:
+    """Scan one file. For more than a few files, build a `Scanner` and reuse it."""
+    return Scanner(config).scan(path)
+
+
+def scan_bytes(data: bytes, name: str = "document", config: Config | None = None) -> Report:
+    return Scanner(config).scan_bytes(data, name)
+
+
+def _unfold_unicode(segment: Segment) -> list[Segment]:
+    """Apply the format-independent Unicode checks to one segment."""
+    report = inspect_unicode(segment.text)
+    pieces = [
+        Segment(report.cleaned, segment.location, (*segment.concealments, *report.concealments))
+    ]
+    if report.smuggled.strip():
+        tags = Concealment(
+            "unicode.tag-characters",
+            Visibility.HIDDEN,
+            "written in Unicode tag characters, which no font displays",
+        )
+        pieces.append(Segment(report.smuggled, segment.location, (*segment.concealments, tags)))
+    return pieces
+
+
+class _VisibleText:
+    """What the reader can see, in a form that concealed text can be compared with."""
+
+    def __init__(self, segments: list[Segment]) -> None:
+        parts = [skeleton(s.text)[0] for s in segments if s.visibility is Visibility.VISIBLE]
+        self._skeleton = " " + " ".join(parts) + " "
+        self._shingles: set[tuple[str, ...]] | None = None
+
+    def repeats(self, text: str) -> bool:
+        """True when this text, or nearly all of it, is also there in plain sight."""
+        own = skeleton(text)[0]
+        if len(own) < 8:
+            return False
+        if f" {own} " in self._skeleton:
+            return True
+        theirs = _shingles(own.split())
+        if len(theirs) < 4:
+            return False
+        if self._shingles is None:
+            self._shingles = set(_shingles(self._skeleton.split()))
+        shared = sum(1 for shingle in theirs if shingle in self._shingles)
+        return shared >= _REPEATED_SHARE * len(theirs)
+
+
+def _shingles(words: list[str]) -> list[tuple[str, ...]]:
+    return [tuple(words[i : i + _SHINGLE]) for i in range(len(words) - _SHINGLE + 1)]
+
+
+def _merge_hidden_text(findings: list[Finding], limit: int) -> list[Finding]:
+    """One `hidden-text` finding per page and technique instead of one per fragment.
+
+    A clipped figure or a covered paragraph comes out of a PDF as a string of
+    short pieces. Nobody is helped by forty findings that say the same thing.
+    """
+    merged: list[Finding] = []
+    groups: dict[tuple[object, ...], int] = {}
+    for finding in findings:
+        if finding.kind != "hidden-text":
+            merged.append(finding)
+            continue
+        where = finding.location
+        key = (where.part, where.page, where.ref, tuple(c.technique for c in finding.concealments))
+        at = groups.get(key)
+        if at is None:
+            groups[key] = len(merged)
+            merged.append(finding)
+            continue
+        first = merged[at]
+        text = f"{first.text} … {finding.text}"
+        if len(text) > limit:
+            text = text[: limit - 1].rstrip() + "…"
+        merged[at] = dataclasses.replace(
+            first,
+            text=text,
+            location=dataclasses.replace(where, bbox=_union(first.location.bbox, where.bbox)),
+        )
+    return merged
+
+
+def _union(
+    first: tuple[float, float, float, float] | None,
+    second: tuple[float, float, float, float] | None,
+) -> tuple[float, float, float, float] | None:
+    if first is None or second is None:
+        return first or second
+    return (
+        min(first[0], second[0]),
+        min(first[1], second[1]),
+        max(first[2], second[2]),
+        max(first[3], second[3]),
+    )
+
+
+def _only_canary(signals: tuple[Signal, ...]) -> bool:
+    categories = {s.category for s in signals if s.detector == "lexicon" and s.score >= 0.5}
+    return bool(categories) and categories <= {"canary", "addressee"} and "canary" in categories
+
+
+def _excerpt(text: str, signals: tuple[Signal, ...], limit: int) -> str:
+    if len(text) <= limit:
+        return text
+    # In a long text, show the part that tripped a detector rather than its start.
+    for signal in signals:
+        if signal.excerpt and signal.detector == "lexicon":
+            return signal.excerpt
+    return text[: limit - 1].rstrip() + "…"
