@@ -1,0 +1,84 @@
+# Example configuration. Copy it to palimpsesto.toml and delete what you do
+# not need: every line here is optional and shows the default unless it says
+# otherwise. `palimpsesto config` prints what is actually in effect.
+
+# minimal:  no rendering, no models. For shared hosting and first passes.
+# standard: renders PDF pages. No machine-learning dependencies.
+# thorough: adds OCR and a classifier. Needs palimpsesto[ocr,classifier].
+profile = "standard"
+
+# Rule files to load, by language code. ["all"] loads every bundled one:
+# de, en, es, fr, it, ja, pt, zh.
+languages = ["all"]
+
+
+[visibility]
+# Font sizes in points. Smaller than the first is hidden; smaller than the
+# second is "you would have to zoom in".
+min_font_size = 1.5
+small_font_size = 4.0
+# Difference between text and background, per colour channel, 0 to 255.
+min_contrast = 12
+legible_contrast = 48
+
+
+[pdf]
+render = true
+# Pixels per point. 2.0 catches smaller text and takes almost twice as long.
+render_scale = 1.5
+annotations = true
+metadata = true
+
+
+[ocr]
+# Second opinion on what the page really shows. Needs Tesseract.
+enabled = false
+# Tesseract language codes ("eng", "spa", ...). Empty: derived from `languages`.
+languages = []
+# "suspicious": only text that already looks like an instruction. "all": slow.
+scope = "suspicious"
+dpi = 200
+
+
+[intent]
+# Any of "lexicon", "classifier", "llm".
+detectors = ["lexicon"]
+scan_visible = true
+hidden_threshold = 0.4
+visible_threshold = 0.85
+# Your own rule files, or directories of them. See docs/languages.md.
+lexicon_paths = []
+
+[intent.classifier]
+model = "Horizon-Labs/prompt-injection-guard-small"
+device = "cpu"
+positive_labels = ["INJECTION", "MALICIOUS", "JAILBREAK", "LABEL_1"]
+window_words = 120
+# "hidden": the model only sees concealed text. "all": everything.
+scope = "hidden"
+
+[intent.llm]
+# Any OpenAI-compatible endpoint. Not used unless "llm" is in `detectors`.
+base_url = "http://localhost:11434/v1"
+model = ""
+# The key is read from this environment variable, never from this file.
+api_key_env = "PALIMPSESTO_LLM_API_KEY"
+timeout = 60.0
+scope = "hidden"
+max_chars = 4000
+
+
+[report]
+# Severity from which a document is "flagged" (and the CLI exits with 1).
+fail_on = "high"
+# Severity from which it is at least "review".
+review_on = "medium"
+# Hidden text that is not an instruction: "low", "medium", "high" or "off".
+hidden_text = "medium"
+min_hidden_letters = 24
+excerpt_chars = 400
+
+
+[limits]
+max_file_mb = 50
+max_pages = 500
