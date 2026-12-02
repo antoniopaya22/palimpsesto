@@ -162,7 +162,10 @@ see it; so can the editor.
   the author defined to do the same thing under another name is not. Scan the
   compiled PDF as well as the source.
 - **DOCX**: text boxes positioned off the page and objects stacked over text
-  are not checked. Fields, embedded objects and macros are not opened. The
+  are not checked. White text in a text box with no fill is reported as
+  hidden only when the part has no picture or filled shape it could be lying
+  over; otherwise only if it is an instruction. Fields, embedded objects and
+  macros are not opened. The
   shading a table style gives its header row or its bands is not worked out,
   only shading set on the cell itself, so white text typed into such a row
   counts as hidden. A colour scheme remapped in the document settings is not

@@ -66,6 +66,13 @@ First version.
   palette is a reference to the theme, and used to pass for automatic
   colour, so the commonest way of hiding text in Word went unseen; and
   white on a table header filled with a theme colour was taken for hidden.
+  Tints and shades of a theme colour are applied.
+- DOCX: text in a text box is judged against the fill of the box, and is
+  read once: it used to be read again as part of the paragraph the box hangs
+  from, with that paragraph's formatting, and again from the copy Word keeps
+  for old versions. That copy is reported (`docx.fallback-content`) when it
+  says something the box does not. White text in a box with no fill that may
+  lie over a picture is `docx.unknown-backdrop`, obscured.
 - With `ocr.scope = "all"`, an instruction in replacement text that OCR does
   not find on the page is a hidden instruction, as it already was with the
   default scope, and no longer one that "was not checked".

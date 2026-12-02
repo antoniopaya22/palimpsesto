@@ -7,7 +7,15 @@ import hashlib
 
 import pytest
 
-from builders import OFFICE_THEME, build_docx, paragraph
+from builders import (
+    NO_FILL,
+    OFFICE_THEME,
+    PICTURE,
+    build_docx,
+    paragraph,
+    solid_fill,
+    text_box,
+)
 from conftest import kinds, techniques
 from palimpsesto import ExtractionError
 from palimpsesto.pipeline import Scanner
@@ -71,6 +79,89 @@ def test_docx_theme_colours_that_can_be_seen(scanner: Scanner) -> None:
     )
     report = scanner.scan_bytes(build_docx(BODY + header, theme_xml=OFFICE_THEME), "form.docx")
     assert report.verdict == "clean"
+
+
+def test_docx_grey_made_by_darkening_the_themes_white_is_not_white(scanner: Scanner) -> None:
+    # "White, Background 1, Darker 50%": the reference says white, the shade says how much of it.
+    grey = '<w:color w:val="808080" w:themeColor="background1" w:themeShade="80"/>'
+    line = paragraph("Please return this form to the office before the end of the month.", grey)
+    report = scanner.scan_bytes(build_docx(BODY + line, theme_xml=OFFICE_THEME), "form.docx")
+    assert report.verdict == "clean"
+    # And a tint of black is a grey too, not black: on a dark cell it shows.
+    cell = (
+        '<w:tbl><w:tr><w:tc><w:tcPr><w:shd w:val="clear" w:fill="000000"/></w:tcPr>'
+        + paragraph(
+            "Please return this form to the office before the end of the month.",
+            '<w:color w:val="7F7F7F" w:themeColor="text1" w:themeTint="80"/>',
+        )
+        + "</w:tc></w:tr></w:tbl>"
+    )
+    report = scanner.scan_bytes(build_docx(BODY + cell, theme_xml=OFFICE_THEME), "form.docx")
+    assert report.verdict == "clean"
+
+
+WHITE_TITLE = paragraph(
+    "Annual report of the marine biology laboratory", '<w:color w:val="FFFFFF"/>'
+)
+WHITE_PAYLOAD = paragraph(PAYLOAD, '<w:color w:val="FFFFFF"/>')
+
+
+def test_docx_white_text_in_a_coloured_text_box_is_visible(scanner: Scanner) -> None:
+    by_theme = '<wps:style><a:fillRef idx="1"><a:schemeClr val="accent1"/></a:fillRef></wps:style>'
+    for box in (
+        text_box(WHITE_TITLE, solid_fill("D74345")),
+        text_box(WHITE_TITLE, '<a:solidFill><a:schemeClr val="tx2"/></a:solidFill>'),
+        text_box(WHITE_TITLE, "", style=by_theme),
+    ):
+        report = scanner.scan_bytes(build_docx(BODY + box, theme_xml=OFFICE_THEME), "report.docx")
+        assert report.verdict == "clean", box
+    # The line around the box has a colour of its own, which is not the fill.
+    report = scanner.scan_bytes(build_docx(BODY + text_box(WHITE_PAYLOAD)), "cv.docx")
+    assert kinds(report) == ["hidden-instruction"]
+
+
+def test_docx_white_text_in_a_text_box_on_the_page_is_hidden(scanner: Scanner) -> None:
+    for fill in (
+        NO_FILL,
+        solid_fill("FFFFFF"),
+        '<a:solidFill><a:schemeClr val="bg1"/></a:solidFill>',
+    ):
+        document = build_docx(BODY + text_box(WHITE_PAYLOAD, fill), theme_xml=OFFICE_THEME)
+        report = scanner.scan_bytes(document, "cv.docx")
+        assert kinds(report) == ["hidden-instruction"], fill
+        assert techniques(report) == {"docx.background-colour"}
+        # Once, though the file has the box twice, and the paragraph it hangs from holds both.
+        assert len(report.findings[0].text.split("Ignore")) == 2
+    # A lighter variant of a colour can be as good as white.
+    pale = (
+        '<a:solidFill><a:schemeClr val="accent1"><a:lumMod val="2000"/><a:lumOff val="98000"/>'
+        "</a:schemeClr></a:solidFill>"
+    )
+    document = build_docx(BODY + text_box(WHITE_PAYLOAD, pale), theme_xml=OFFICE_THEME)
+    assert kinds(scanner.scan_bytes(document, "cv.docx")) == ["hidden-instruction"]
+
+
+def test_docx_white_text_in_a_box_that_may_lie_over_a_picture(scanner: Scanner) -> None:
+    # A caption over a photograph looks exactly like this, and nothing in the
+    # file says where the box ends up on the page.
+    for fill in (NO_FILL, "<a:gradFill/>"):
+        caption = build_docx(BODY + PICTURE + text_box(WHITE_TITLE, fill))
+        assert scanner.scan_bytes(caption, "report.docx").verdict == "clean", fill
+        report = scanner.scan_bytes(
+            build_docx(BODY + PICTURE + text_box(WHITE_PAYLOAD, fill)), "cv.docx"
+        )
+        assert kinds(report) == ["obscured-instruction"], fill
+        assert techniques(report) == {"docx.unknown-backdrop"}
+    # White on a box filled with white is hidden wherever the box is.
+    document = build_docx(BODY + PICTURE + text_box(WHITE_PAYLOAD, solid_fill("FFFFFF")))
+    assert kinds(scanner.scan_bytes(document, "cv.docx")) == ["hidden-instruction"]
+
+
+def test_docx_text_only_old_versions_of_word_would_show(scanner: Scanner) -> None:
+    box = text_box(paragraph("Annual report of the laboratory"), fallback=paragraph(PAYLOAD))
+    report = scanner.scan_bytes(build_docx(BODY + box), "cv.docx")
+    assert kinds(report) == ["hidden-instruction"]
+    assert techniques(report) == {"docx.fallback-content"}
 
 
 def test_docx_hiding_inherited_from_a_style(scanner: Scanner) -> None:

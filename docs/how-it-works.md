@@ -107,6 +107,18 @@ nobody can read. All three can come from a style rather than the run itself, so
 styles are resolved through the `basedOn` chain. Tracked deletions, comments,
 alt text of pictures and the document properties are out of band.
 
+Colours picked from Word's palette are references to the document's theme,
+with tints and shades, and are followed there. Text in a text box is judged
+against the fill of the box. A box with no fill shows whatever is under it,
+and a `.docx` does not say where things end up on the page: if the part has
+pictures or filled shapes, text in the colour of the page inside such a box is
+called obscured (`docx.unknown-backdrop`), which is how a white caption over a
+photograph is written; if it has none, the box is on the page and the text is
+hidden. Word stores each text box twice, once for itself and once in an older
+notation for versions that cannot read the first. The copy is skipped, and a
+copy that says something else (`docx.fallback-content`) is out of band: no
+current Word shows it, and a program that reads the XML does.
+
 ### HTML
 
 HTML is analysed statically: inline styles, `<style>` blocks with simple

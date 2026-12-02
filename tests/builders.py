@@ -119,6 +119,42 @@ def build_docx(
     return out.getvalue()
 
 
+_DRAWING_NS = (
+    'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" '
+    'xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" '
+    'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+    'xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" '
+    'xmlns:v="urn:schemas-microsoft-com:vml"'
+)
+
+NO_FILL = "<a:noFill/>"
+PICTURE = f"<w:p><w:r><w:drawing><pic:pic {_DRAWING_NS}/></w:drawing></w:r></w:p>"
+
+
+def solid_fill(colour: str) -> str:
+    return f'<a:solidFill><a:srgbClr val="{colour}"/></a:solidFill>'
+
+
+def text_box(content: str, fill: str = NO_FILL, *, style: str = "", fallback: str = "") -> str:
+    """A text box the way Word writes it: a drawing, and VML for versions that cannot read it.
+
+    `content` is the paragraphs in the box, `fill` what goes in the shape's
+    properties, `style` its reference to the theme. The VML copy says the same
+    unless `fallback` gives it something else to say.
+    """
+    return (
+        f"<w:p><w:r><mc:AlternateContent {_DRAWING_NS}>"
+        '<mc:Choice Requires="wps"><w:drawing><wps:wsp>'
+        f'<wps:spPr>{fill}<a:ln><a:solidFill><a:srgbClr val="000000"/></a:solidFill></a:ln>'
+        f"</wps:spPr>{style}<wps:txbx><w:txbxContent>{content}</w:txbxContent></wps:txbx>"
+        "</wps:wsp></w:drawing></mc:Choice>"
+        '<mc:Fallback><w:pict><v:rect filled="f"><v:textbox>'
+        f"<w:txbxContent>{fallback or content}</w:txbxContent>"
+        "</v:textbox></v:rect></w:pict></mc:Fallback>"
+        "</mc:AlternateContent></w:r></w:p>"
+    )
+
+
 # The colour scheme Word gives a new document, as far as the tests need it.
 OFFICE_THEME = (
     '<?xml version="1.0"?><a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/'

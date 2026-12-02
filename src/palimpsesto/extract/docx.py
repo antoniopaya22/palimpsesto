@@ -10,13 +10,20 @@ direct formatting), and so are colours taken from the theme, which is what a
 click on Word's palette gives: "White, Background 1" is a reference to the
 theme with an RGB value next to it, and Word goes by the reference. The
 shading that a table style gives its header row is not worked out.
+
+Text in a text box is drawn on the fill of the box. When the box has none, or
+one that is not a plain colour, and the part has pictures or filled shapes,
+what is behind the text is not known here: nothing says where things are on
+the page. Text in the colour of the page is then called obscured, not hidden.
 """
 
 from __future__ import annotations
 
+import colorsys
 import contextlib
 import io
 import zipfile
+from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from xml.etree import ElementTree as ET
 
@@ -35,6 +42,10 @@ from palimpsesto.model import Concealment, Extraction, Location, Segment, Visibi
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 _A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
 _WP = "{http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing}"
+_WPS = "{http://schemas.microsoft.com/office/word/2010/wordprocessingShape}"
+_PIC = "{http://schemas.openxmlformats.org/drawingml/2006/picture}"
+_MC = "{http://schemas.openxmlformats.org/markup-compatibility/2006}"
+_V = "{urn:schemas-microsoft-com:vml}"
 
 # A .docx is a zip, and a zip can be a bomb.
 _MAX_MEMBER_BYTES = 64 * 1024 * 1024
@@ -138,6 +149,11 @@ _THEME_SLOTS = {
     "background2": "lt2",
     "hyperlink": "hlink",
     "followedHyperlink": "folHlink",
+    # And what drawings call them.
+    "tx1": "dk1",
+    "bg1": "lt1",
+    "tx2": "dk2",
+    "bg2": "lt2",
 }
 
 
@@ -155,6 +171,9 @@ class _Theme:
                 if parsed:
                     self._colours[slot.tag.removeprefix(_A)] = parsed[0]
 
+    def slot(self, name: str) -> RGB | None:
+        return self._colours.get(_THEME_SLOTS.get(name, name))
+
     def colour(self, node: ET.Element, name: str, fallback: str) -> RGB | None:
         """The colour of an element that may name one of the theme's.
 
@@ -164,12 +183,14 @@ class _Theme:
         """
         written = parse_colour(node.get(f"{_W}{fallback}", "auto"))
         reference = node.get(f"{_W}{name}")
-        base = self._colours.get(_THEME_SLOTS.get(reference or "", reference or ""))
+        base = self.slot(reference or "")
         if base is None:
             return written[0] if written else None
         # A tint mixes the colour with white, a shade with black.
-        tint = _fraction(node.get(f"{_W}{name}Tint"))
-        shade = _fraction(node.get(f"{_W}{name}Shade"))
+        # themeTint and themeShade for a colour, themeFillTint and themeFillShade for a fill.
+        prefix = name.removesuffix("Color")
+        tint = _fraction(node.get(f"{_W}{prefix}Tint"))
+        shade = _fraction(node.get(f"{_W}{prefix}Shade"))
         red, green, blue = base
         if tint is not None:
             red, green, blue = (round(c * tint + 255 * (1 - tint)) for c in (red, green, blue))
@@ -252,6 +273,163 @@ def _shade(props: ET.Element | None, theme: _Theme) -> RGB | None:
     return None
 
 
+# What a paragraph is drawn on: a colour, or None for the page, and whether we can tell.
+_Backdrop = tuple[RGB | None, bool]
+
+
+def _backdrops(root: ET.Element, theme: _Theme) -> dict[ET.Element, _Backdrop]:
+    """The shading behind each paragraph that its table cell or its text box gives it.
+
+    ElementTree has no parent pointers, and these are declared on ancestors of
+    the paragraph, so the tree is walked from the top with the answer in hand.
+    """
+    shapes = [node for node in root.iter() if _is_shape(node)]
+    # A text box with no fill shows what lies under it. In a part with pictures
+    # or filled shapes that may be one of them, and nothing here knows where
+    # things are on the page.
+    layered = (
+        any(_fill(shape, theme) != (None, True) for shape in shapes)
+        or root.find(f".//{_PIC}pic") is not None
+        or root.find(f".//{_V}imagedata") is not None
+    )
+    found: dict[ET.Element, _Backdrop] = {}
+    stack: list[tuple[ET.Element, RGB | None, bool]] = [(root, None, True)]
+    while stack:
+        node, colour, known = stack.pop()
+        for child in node:
+            inner, sure = colour, known
+            if child.tag == f"{_W}tc":
+                shade = _shade(child.find(f"{_W}tcPr"), theme)
+                if shade is not None:
+                    inner, sure = shade, True
+            elif _is_shape(child):
+                fill, told = _fill(child, theme)
+                if fill is not None:
+                    inner, sure = fill, True
+                elif layered or not told:
+                    sure = False
+            elif child.tag == f"{_W}p":
+                found[child] = (inner, sure)
+            stack.append((child, inner, sure))
+    return found
+
+
+def _is_shape(node: ET.Element) -> bool:
+    """A shape that can hold text, as a drawing or in the older VML."""
+    if node.tag == f"{_WPS}wsp":
+        return True
+    return node.tag.startswith(_V) and node.find(f"{_V}textbox") is not None
+
+
+_NO = ("f", "false")
+
+
+def _fill(shape: ET.Element, theme: _Theme) -> _Backdrop:
+    """What a shape is filled with: a colour, nothing, or something else."""
+    if shape.tag.startswith(_V):
+        if shape.get("filled", "t").lower() in _NO:
+            return None, True
+        detail = shape.find(f"{_V}fill")
+        if detail is not None:
+            if detail.get("on", "t").lower() in _NO:
+                return None, True
+            if detail.get("type", "solid") != "solid" or detail.get("opacity"):
+                return None, False
+        # Written as "#4f81bd [3204]" when the colour comes from a palette.
+        parsed = parse_colour(shape.get("fillcolor", "white").split(" ")[0])
+        return (parsed[0], True) if parsed else (None, False)
+    props = shape.find(f"{_WPS}spPr")
+    for node in props if props is not None else ():
+        if node.tag == f"{_A}noFill":
+            return None, True
+        if node.tag == f"{_A}solidFill":
+            return _drawing_colour(node, theme)
+        if node.tag in (f"{_A}gradFill", f"{_A}blipFill", f"{_A}pattFill", f"{_A}grpFill"):
+            return None, False
+    reference = shape.find(f"{_WPS}style/{_A}fillRef")
+    if reference is None or reference.get("idx", "0") == "0":
+        return None, True
+    return _drawing_colour(reference, theme)
+
+
+def _drawing_colour(node: ET.Element, theme: _Theme) -> _Backdrop:
+    for colour in node:
+        kind = colour.tag.removeprefix(_A)
+        if kind == "schemeClr":
+            base = theme.slot(colour.get("val", ""))
+        elif kind in ("srgbClr", "sysClr", "prstClr"):
+            parsed = parse_colour(colour.get("lastClr" if kind == "sysClr" else "val", ""))
+            base = parsed[0] if parsed else None
+        else:
+            continue
+        if base is None or colour.find(f"{_A}alpha") is not None:
+            return None, False
+        return _adjusted(base, colour), True
+    return None, False
+
+
+def _adjusted(base: RGB, colour: ET.Element) -> RGB:
+    """`base` after the changes a drawing asks for: lighter, darker, mixed with white."""
+    red, green, blue = (channel / 255 for channel in base)
+    for change in colour:
+        try:
+            amount = int(change.get("val", "")) / 100_000
+        except ValueError:
+            continue
+        kind = change.tag.removeprefix(_A)
+        if kind in ("lumMod", "lumOff"):
+            hue, light, saturation = colorsys.rgb_to_hls(red, green, blue)
+            light = light * amount if kind == "lumMod" else light + amount
+            red, green, blue = colorsys.hls_to_rgb(hue, min(max(light, 0.0), 1.0), saturation)
+        elif kind == "tint":
+            red, green, blue = (c * amount + 1 - amount for c in (red, green, blue))
+        elif kind == "shade":
+            red, green, blue = (c * amount for c in (red, green, blue))
+    return round(red * 255), round(green * 255), round(blue * 255)
+
+
+def _runs(paragraph: ET.Element) -> Iterator[ET.Element]:
+    """The runs of a paragraph, in order.
+
+    Not those of a text box anchored in it: they belong to the paragraphs
+    inside the box, which come up on their own.
+    """
+    stack = list(reversed(paragraph))
+    while stack:
+        node = stack.pop()
+        if node.tag == f"{_W}r":
+            yield node
+        else:
+            stack.extend(reversed(node))
+
+
+def _fallbacks(root: ET.Element) -> tuple[set[ET.Element], set[ET.Element]]:
+    """Paragraphs kept for programs that cannot show the real thing.
+
+    Word writes a text box twice, as a drawing and, for old versions, in VML.
+    The copy is left out. A fallback that says something else is text that no
+    current Word shows.
+    """
+    copies: set[ET.Element] = set()
+    others: set[ET.Element] = set()
+    for alternate in root.iter(f"{_MC}AlternateContent"):
+        fallback = alternate.find(f"{_MC}Fallback")
+        if fallback is None:
+            continue
+        shown = {
+            _squash(paragraph)
+            for choice in alternate.iterfind(f"{_MC}Choice")
+            for paragraph in choice.iter(f"{_W}p")
+        }
+        for paragraph in fallback.iter(f"{_W}p"):
+            (copies if _squash(paragraph) in shown else others).add(paragraph)
+    return copies, others - copies
+
+
+def _squash(paragraph: ET.Element) -> str:
+    return "".join("".join(node.text or "" for node in paragraph.iter(f"{_W}t")).split())
+
+
 def _part_segments(
     root: ET.Element, part: str, styles: _Styles, cfg: VisibilityConfig
 ) -> list[Segment]:
@@ -262,35 +440,35 @@ def _part_segments(
         if parsed:
             page_colour = parsed[0]
 
-    # ElementTree has no parent pointers, and the shading of a table cell is
-    # declared on an ancestor of the paragraph.
-    cell_of: dict[ET.Element, ET.Element] = {}
-    for cell in root.iter(f"{_W}tc"):
-        for paragraph in cell.iter(f"{_W}p"):
-            cell_of.setdefault(paragraph, cell)
+    drawn_on = _backdrops(root, styles.theme)
+    copies, fallbacks = _fallbacks(root)
     deleted = {run for node in root.iter(f"{_W}del") for run in node.iter(f"{_W}r")}
 
     visible: list[str] = []
     segments: list[Segment] = []
     for number, paragraph in enumerate(root.iter(f"{_W}p"), start=1):
+        if paragraph in copies:
+            continue
         ppr = paragraph.find(f"{_W}pPr")
         style_node = ppr.find(f"{_W}pStyle") if ppr is not None else None
         paragraph_format = styles.resolve(
             style_node.get(f"{_W}val") if style_node is not None else None, styles.defaults
         )
-        backdrop = _shade(ppr, styles.theme)
-        if backdrop is None and paragraph in cell_of:
-            backdrop = _shade(cell_of[paragraph].find(f"{_W}tcPr"), styles.theme)
+        backdrop, sure = _shade(ppr, styles.theme), True
+        if backdrop is None:
+            backdrop, sure = drawn_on.get(paragraph, (None, True))
 
         location = Location(part=part, ref=f"paragraph {number}")
         line: list[str] = []
         pending: tuple[tuple[Concealment, ...], list[str]] | None = None
-        for run in paragraph.iter(f"{_W}r"):
+        for run in _runs(paragraph):
             text = _run_text(run)
             if not text:
                 continue
             if run in deleted:
                 found: tuple[Concealment, ...] = (_DELETED,)
+            elif paragraph in fallbacks:
+                found = (_FALLBACK,)
             else:
                 rpr = run.find(f"{_W}rPr")
                 style_node = rpr.find(f"{_W}rStyle") if rpr is not None else None
@@ -299,7 +477,7 @@ def _part_segments(
                     paragraph_format,
                 )
                 fmt = _apply(fmt, rpr, styles.theme)
-                found = _concealments(fmt, backdrop or page_colour, cfg)
+                found = _concealments(fmt, backdrop or page_colour, sure, cfg)
             if not found:
                 pending = None
                 line.append(text)
@@ -329,6 +507,16 @@ _DELETED = Concealment(
     "docx.tracked-deletion", Visibility.OUT_OF_BAND, "deleted text kept by change tracking"
 )
 _ALT_TEXT = Concealment("docx.alt-text", Visibility.OUT_OF_BAND, "alternative text of an image")
+_FALLBACK = Concealment(
+    "docx.fallback-content",
+    Visibility.OUT_OF_BAND,
+    "kept for old versions of Word, and not what current ones show",
+)
+_OVER_SOMETHING = Concealment(
+    "docx.unknown-backdrop",
+    Visibility.OBSCURED,
+    "the colour of the page, in a text box that may lie over a picture or a shape",
+)
 
 
 def _run_text(run: ET.Element) -> str:
@@ -343,7 +531,9 @@ def _run_text(run: ET.Element) -> str:
     return "".join(pieces)
 
 
-def _concealments(fmt: _Format, background: RGB, cfg: VisibilityConfig) -> tuple[Concealment, ...]:
+def _concealments(
+    fmt: _Format, background: RGB, sure: bool, cfg: VisibilityConfig
+) -> tuple[Concealment, ...]:
     found: list[Concealment] = []
     if fmt.vanish:
         found.append(
@@ -360,7 +550,9 @@ def _concealments(fmt: _Format, background: RGB, cfg: VisibilityConfig) -> tuple
         colour = BLACK if sum(backdrop) > 384 else WHITE
     faint = contrast_concealment("docx", colour, 1.0, backdrop, cfg)
     if faint:
-        found.append(faint)
+        # Without knowing what is behind the text, "same as the page" is not "cannot be seen".
+        hidden = faint.visibility is Visibility.HIDDEN
+        found.append(faint if sure or fmt.shade or not hidden else _OVER_SOMETHING)
     return tuple(found)
 
 

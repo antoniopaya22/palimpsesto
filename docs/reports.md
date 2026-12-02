@@ -134,7 +134,9 @@ The technique names are stable identifiers. The prefix is the format.
 | `docx.hidden-attribute` | hidden | `w:vanish` and relatives. |
 | `docx.background-colour`, `docx.tiny-font` | hidden | |
 | `docx.comment`, `docx.tracked-deletion`, `docx.alt-text`, `docx.metadata` | out of band | |
+| `docx.fallback-content` | out of band | Text kept for old versions of Word that differs from what current ones show. |
 | `docx.small-font`, `docx.low-contrast` | obscured | |
+| `docx.unknown-backdrop` | obscured | Text in the colour of the page, in a text box that may lie over a picture or a shape. |
 | `html.display-none`, `html.visibility-hidden`, `html.transparent`, `html.hidden-attribute`, `html.off-screen`, `html.clipped`, `html.tiny-font`, `html.background-colour` | hidden | |
 | `html.comment`, `html.attribute`, `html.metadata`, `html.inert-element` | out of band | |
 | `html.small-font`, `html.low-contrast` | obscured | |
