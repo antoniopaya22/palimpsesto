@@ -159,8 +159,8 @@ Three things to know before starting:
   installations on such hosts cannot run a Python process anyway. The service
   can live on any machine the OJS server can reach.
 - Do not assume a job queue. On small installations background jobs run off
-  the back of user requests. A scan with the `standard` profile takes about a
-  second for a typical paper, which is short enough to do inline when the
+  the back of user requests. A scan with the `standard` profile takes a second
+  or two for a typical paper, which is short enough to do inline when the
   submission is completed.
 
 Which profile to run depends on where the service lives, not on OJS. On the

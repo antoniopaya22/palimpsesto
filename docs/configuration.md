@@ -34,12 +34,16 @@ does you can also write out in the file.
 | Finds text hidden by clipping, covering, layers | no | yes | yes |
 | Finds text whose glyphs lie about what they are | no | no | yes |
 
-`minimal` exists for places where rendering is not affordable or not possible:
-shared hosting, a hook that must answer in milliseconds, a first pass over a
-large archive. It reads the text's own attributes and assumes a white page.
+`minimal` exists for places where rendering is not affordable: a small shared
+server, a first pass over a large archive. It reads the text's own attributes
+and assumes a white page, which makes it blind to anything that depends on
+what else is drawn there, and occasionally wrong in the other direction (white
+table headings on a dark row look hidden to it). It takes a little over half
+the time of `standard`; reading the text out of a PDF character by character
+is most of the cost of both.
 
 `standard` is what most installations should run. It has no machine-learning
-dependencies and takes a fraction of a second per page.
+dependencies and takes well under a tenth of a second per page.
 
 `thorough` adds the two things that need heavier software. The first run
 downloads the classifier model.
@@ -186,7 +190,7 @@ languages = ["en", "de", "fr"]
 hidden_text = "high"
 ```
 
-A plugin on shared hosting that can only spare a few milliseconds:
+A service on a very small machine:
 
 ```toml
 profile = "minimal"

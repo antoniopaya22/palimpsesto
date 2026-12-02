@@ -99,11 +99,11 @@ by far the most thorough treatment.
 
 ## Profiles
 
-| Profile | What runs | Needs | Typical paper |
+| Profile | What runs | Needs | A 25-page paper |
 | --- | --- | --- | --- |
-| `minimal` | Text attributes and rule files. No rendering. | nothing extra | under 0.1 s |
+| `minimal` | Text attributes and rule files. No rendering. | nothing extra | just under 1 s |
 | `standard` (default) | Adds the render comparison. | nothing extra | 1 to 2 s |
-| `thorough` | Adds OCR and a classifier model. | `[ocr,classifier]`, Tesseract | several seconds, more on the first run |
+| `thorough` | Adds OCR and a classifier model. | `[ocr,classifier]`, Tesseract | a few seconds, plus loading the model |
 
 Everything a profile does is an ordinary setting in `palimpsesto.toml`, so the
 profiles are starting points rather than a fixed menu. See
