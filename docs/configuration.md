@@ -89,7 +89,7 @@ Needs the `ocr` extra and a Tesseract installation.
 | --- | --- | --- |
 | `enabled` | `false` | |
 | `languages` | `[]` | Tesseract language codes. Empty means: derive them from `languages`, using whichever of those are installed. |
-| `scope` | `"suspicious"` | `suspicious` checks only text that already looks like an instruction. `all` checks every visible paragraph and is much slower. |
+| `scope` | `"suspicious"` | `suspicious` checks only text that already looks like an instruction. `all` looks for every line of visible text on the rendered page and reports the ones that are not there; it reads every page, so it is much slower, and it compares words in Latin script only. |
 | `dpi` | `200` | Resolution of the page images given to Tesseract. |
 
 ### `[intent]`
@@ -142,7 +142,7 @@ leave the machine, which for a normal document is nothing.
 | `fail_on` | `"high"` | A document is `flagged` when it has a finding at or above this severity. |
 | `review_on` | `"medium"` | Below this, findings are listed but the verdict stays `clean`. |
 | `hidden_text` | `"medium"` | Severity of hidden text that does not look like an instruction. `"off"` stops reporting it. |
-| `min_hidden_letters` | `24` | Hidden text with fewer letters than this is not reported by itself. |
+| `min_hidden_letters` | `24` | Hidden text needs a line with at least this many letters to be reported by itself. In a PDF a line is a line on the page; elsewhere the whole text counts as one. A Chinese, Japanese or Korean character counts as three letters. |
 | `excerpt_chars` | `400` | Findings quote at most this much of the text. |
 
 For screening CVs, where hidden keyword lists are the usual abuse and contain

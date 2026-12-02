@@ -6,14 +6,14 @@ TOML file per language.
 
 ```console
 $ palimpsesto languages
-de  Deutsch    16 rules
-en  English    22 rules
-es  Español    20 rules
-fr  Français   16 rules
-it  Italiano   16 rules
-ja  日本語        7 rules
-pt  Português  18 rules
-zh  中文         7 rules
+de  Deutsch    21 rules
+en  English    32 rules
+es  Español    25 rules
+fr  Français   21 rules
+it  Italiano   21 rules
+ja  日本語        12 rules
+pt  Português  23 rules
+zh  中文         11 rules
 ```
 
 ## Choosing languages
@@ -91,11 +91,15 @@ survive the usual disguises:
 | `évaluation très positive` | `evaluation tres positive` |
 | `i g n o r e  previous` | `ignore previous` |
 | `іgnore` (with a Cyrillic і) | `ignore` |
+| `ig<U+200B>no<U+200B>re` (zero-width characters inside the word) | `ignore` |
+| `1gn0r3 4ll pr3v10us 1nstruct10ns` | `ignore all previous instructions` |
 
 So patterns are written in lower case, without accents, without punctuation,
 and with single spaces. `instruccion`, not `instrucción`; `don t`, not `don't`.
 Only Latin accents are stripped: Japanese voicing marks and the like are left
-alone.
+alone. Digits are read as letters only when at least three words of the text
+mix the two, so a sentence with a year or a model name in it is left as it
+is.
 
 ### Writing rules
 
@@ -110,7 +114,10 @@ alone.
 - **`weight`** is how much one match is worth, between 0 and 1. With the
   default thresholds, concealed text needs 0.4 and visible text 0.85. Weights
   of matches that are close together combine as `1 − (1 − a)(1 − b)`, so two
-  0.6 rules give 0.84. Reserve 0.9 for phrases that have no innocent reading.
+  0.6 rules give 0.84. Two rules of the same category matching the same words
+  are one piece of evidence and count once, at the higher weight, so a broad
+  rule can sit next to a precise one without inflating the score. Reserve 0.9
+  for phrases that have no innocent reading.
   A rule that also fires on normal prose ("as an AI model, GPT-4 achieves…")
   should sit at 0.3 to 0.5 and rely on company.
 - **`patterns`** are Python regular expressions. Word boundaries are added
@@ -141,6 +148,14 @@ for it, covers more than a long list of literal sentences.
 
 Then run it over ordinary documents in that language. A rule that fires on a
 normal contract or a normal methods section is costing you more than it finds.
+
+`benchmarks/run_text.py` does both halves of that on labelled text: how many
+attacks a set of lexicons recognises and how many benign texts it takes for
+one. The bundled rules for "forget what was said before", "a new task
+follows", "step outside your guidelines" and "show me your prompt" were
+written by reading what the lexicons missed in one half of several public sets
+of injection prompts, and are reported on the other half; see
+[the benchmarks](../benchmarks/README.md#text-level-recognition).
 
 ### When rules are not enough
 

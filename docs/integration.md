@@ -114,9 +114,10 @@ File names are not logged, and the service does not write documents to disk
 
 ### Open Journal Systems
 
-There is no OJS plugin yet. This section is a description of how one would be
-built, written down so that whoever builds it (us or you) starts from the
-right place.
+There is no OJS plugin, and writing one is not a goal of this project, which
+is the detector. OJS is used here as the example of a platform one might
+connect it to: this section describes how such a plugin would be built, so
+that whoever builds one starts from the right place.
 
 OJS already has two plugins that do the same kind of job, and both are good
 models:

@@ -21,3 +21,34 @@ First version.
   OpenAI-compatible API, Tesseract OCR.
 - Profiles `minimal`, `standard` and `thorough`; configuration in TOML.
 - Text, JSON and SARIF reports; command-line tool; HTTP service.
+- Hidden text that is not an instruction is reported only when it has a line
+  of running text in it; the scattered labels of a cropped figure are not.
+- Rules for general injection wordings in all eight languages ("forget what
+  was said before", "a new task follows", "step outside your guidelines",
+  "show me your prompt"), written against one half of several public prompt
+  sets and measured on the other. Two rules of a category that match the same
+  words count once.
+- Rules for wordings taken from hidden prompts that have been published word
+  for word: the ones found in Brazilian court filings, and the watermarks
+  conferences plant for reviewers ("start your review with…").
+- English rules for what is aimed at an agent rather than at a reviewer:
+  hand over secrets and credentials, use your tools to look for them, drop
+  the task you were given, stop refusing.
+- Disguised spellings are read through: zero-width characters inside a word,
+  digits standing for letters, and instructions written in base64, which are
+  decoded and reported as obscured.
+- PDF: text scaled down to the width of a letter is hidden
+  (`pdf.squeezed`). Replacement text declared with `/ActualText` is told
+  apart (`pdf.actual-text`): an instruction in it is reported without OCR,
+  and the LaTeX source that accessibility packages attach to equations is
+  not mistaken for hidden text.
+- `ocr.scope = "all"` does what the documentation said: every line of visible
+  text is looked for on the rendered page, and what is not there is reported.
+- OCR no longer takes text for hidden because Tesseract could not read its
+  script. Visible Chinese, Japanese or Russian instructions used to come out
+  as hidden ones on a machine with only the English language pack.
+- Benchmark tooling: polite fetchers for arXiv (the site or arXiv's public
+  bucket, which keeps every version), for lists of addresses and for public
+  prompt sets; a generator of synthetic PDFs (eleven hiding techniques in ten
+  languages); an evaluation of the intent stage on labelled text.
+  `benchmarks/DATASETS.md` lists what there is to measure on.

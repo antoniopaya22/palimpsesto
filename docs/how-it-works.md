@@ -25,8 +25,8 @@ reason is called a concealment and has a technique name (`pdf.no-ink`,
 
 | Level | Meaning | Examples |
 | --- | --- | --- |
-| hidden | Not on the page for any reader | white on white, render mode 3, clipped, covered, off the page, 0.1 pt font, `display:none`, Unicode tag characters |
-| out of band | In the file, but not part of the page | metadata, comments, annotations, alt text, the text layer of a scan |
+| hidden | Not on the page for any reader | white on white, render mode 3, clipped, covered, off the page, 0.1 pt font, a sentence squeezed into the width of a letter, `display:none`, Unicode tag characters |
+| out of band | In the file, but not part of the page | metadata, comments, annotations, alt text, the text layer of a scan, replacement text |
 | obscured | On the page, but you would have to try | 2 pt font, pale grey on white, upside down, zero-width characters between letters |
 
 Text with no concealment is visible.
@@ -68,6 +68,12 @@ whether it is rotated 180°. These explain a finding (`pdf.invisible-render-mode
 says more than `pdf.no-ink`) and they are all that runs when rendering is
 turned off.
 
+One attribute catches something the pixel test cannot. Text can be scaled
+horizontally until a paragraph is a sliver a few points wide. It still leaves
+ink, a small dark mark that nobody would take for writing, so it passes as
+visible. A run of text that averages a fraction of a point per character is
+reported as `pdf.squeezed`.
+
 Some invisible text is legitimate, and most of it is of one kind: a text layer
 that repeats what a picture shows. A scanned page that went through OCR has all
 of its text in render mode 3 on top of the scan. A figure exported with its
@@ -79,6 +85,14 @@ invisible render mode and sits on top of something that is drawn. Invisible
 text over a blank part of the page gets no such benefit. Whether the layer
 really says what the picture says is a question only OCR can answer; with OCR
 off, an instruction found in a text layer is reported as `unverified-instruction`.
+
+The same goes for `/ActualText`, with which a PDF declares what a run of
+glyphs is to be read as. Its honest uses are small: a ligature spelled out, a
+word put back together across a line break, the LaTeX source of an equation
+for a screen reader. A text extractor returns the declared text, whatever the
+glyphs show. Such text is labelled `pdf.actual-text` and treated as out of
+band: nothing is reported unless it reads like an instruction, and then it is
+`unverified-instruction` until OCR has compared it with the page.
 
 Annotations and the document information dictionary are read too. An
 annotation with the hidden flag set, or placed outside the page, is hidden; a
@@ -116,6 +130,12 @@ displaying it. Tag characters (U+E0020 to U+E007E) are decoded back into the
 ASCII they stand for and scanned as hidden text. Long runs of zero-width
 characters and bidirectional overrides mark the text as obscured.
 
+So does base64. A run of base64 that decodes to plain sentences is decoded,
+and what it says is scanned as obscured text: it is in plain sight, a person
+does not read it, and a model does. Base64 that decodes to anything else (an
+image, a key, a hash) is left alone. Other encodings, ROT13 among them, are
+not looked at.
+
 ## Stage two: who the text is for
 
 Segments go to one or more intent detectors, each returning a score between 0
@@ -127,10 +147,12 @@ language has a TOML file of rules: a regular expression or several, a category
 (`override`, `addressee`, `steer.review`, `steer.hiring`, `steer.procurement`,
 `steer.legal`, `output`, `secrecy`, `canary`, `exfiltration`) and a weight. Rules are matched
 against a normalised form of the text: lower case, accents and punctuation
-removed, look-alike characters folded together, `i g n o r e` collapsed into
-`ignore`. Rules that fire near each other are combined, so two weak hints in
+removed, look-alike characters folded together, zero-width characters dropped,
+`i g n o r e` collapsed into `ignore` and `1gn0r3` read as `ignore` when the
+text is full of such words. Rules that fire near each other are combined, so two weak hints in
 the same sentence count for more than either alone and the same two hints three
-pages apart do not.
+pages apart do not. Two rules of one category that match the very same words
+count once, at the weight of the stronger.
 
 Concealed PDF text often comes out of the extractor with its words broken
 (`ig nore a ny pre vious`), because nobody set it with reading in mind. When
@@ -156,12 +178,20 @@ maps the visible letters to different characters, say) the text is reclassified
 as hidden. In the other direction, an instruction in a text layer that OCR
 *does* find on the page is simply visible.
 
+With `ocr.scope = "all"` the comparison is not kept for text that looks like
+an instruction. Every line of visible text with a few words in it is looked
+for in what Tesseract reads, the page turned sideways too before giving up,
+and the lines that are nowhere to be found are reported as hidden text. This
+is what it takes to notice a document that shows one story and tells a text
+extractor another. It reads every page, so it is slow, and it compares words
+in Latin script only.
+
 ## From segments to findings
 
 | Visibility | Looks like an instruction | Does not |
 | --- | --- | --- |
 | hidden | `hidden-instruction` (high) or `hidden-canary` (medium) | `hidden-text` (medium, configurable) |
-| out of band | same as hidden; `unverified-instruction` (medium) for a text layer without OCR | nothing |
+| out of band | same as hidden; `unverified-instruction` (medium) for a text layer or replacement text without OCR | nothing |
 | obscured | `obscured-instruction` (medium) | nothing |
 | visible | `visible-instruction` (low) | nothing |
 
@@ -172,8 +202,13 @@ A few rules keep the noise down:
   clipped under the typeset one all produce this. The comparison is on
   three-word sequences, because the two copies are never broken into lines the
   same way.
-- Hidden text shorter than `report.min_hidden_letters` is ignored unless it is
-  an instruction. Clipped axis labels and converter debris are everywhere.
+- Hidden text with no line of at least `report.min_hidden_letters` letters is
+  ignored unless it is an instruction. Clipped axis labels and converter
+  debris are everywhere, and what they have in common is that they are
+  scattered words, not lines of text: a figure cropped on inclusion keeps
+  every label of the part that was cut off. In a sample of arXiv papers this
+  one rule removed a third of the findings, none of them an instruction (see
+  the [benchmarks](../benchmarks/README.md)).
 - Hidden text on the same page, hidden the same way, is reported once.
 - The threshold for visible text is higher than for concealed text. A paper
   about prompt injection quotes prompts; that should not cost its authors

@@ -27,15 +27,42 @@ what the file says it spells. Three known techniques live in that gap:
   The page shows an innocent sentence; text extraction returns a different
   one.
 - **`/ActualText`.** A PDF can declare replacement text for a span of content.
-  PDFium returns the replacement, as do most extractors.
+  PDFium returns the replacement, as do most extractors. This one is at least
+  noticed: an instruction in replacement text is reported without OCR, as
+  `unverified-instruction`, because the file says the replacement is there.
 - **Text inside pictures.** A prompt rendered as pixels in a figure has no
   text object at all. A vision model reads it; a text extractor never knows it
   was there.
 
 With OCR on (`--ocr`, or the `thorough` profile) the first two are checked for
 text that already looks like an instruction, and reported as
-`render.not-readable`. The third needs `ocr.scope = "all"` plus something that
-looks at images, and is not implemented.
+`render.not-readable`. With `ocr.scope = "all"` they are checked for all text,
+a line at a time, which also finds a document that shows one story and tells
+the extractor another. That mode has limits of its own: it needs a line with
+several words in Latin script to go by, so a single swapped word or figure is
+not found, and it reports the LaTeX source that accessibility packages attach
+to equations, which is indeed not what the page shows. The third technique
+needs something that looks at images, and is not implemented.
+
+OCR only has an opinion about words it could have read. Latin script always;
+Cyrillic, Greek, Korean, Arabic and Hebrew when the Tesseract language pack is
+installed; Chinese and Japanese never, because they are written without spaces
+and OCR cuts them into pieces of its own. Text in a script OCR cannot read is
+left as the other checks found it.
+
+## What PDFium does not return
+
+The scanner reads a PDF through one library. Other extractors differ from it
+in places, and a model fed by one of them may be given text this scanner never
+saw, or the same text in another order:
+
+- PDFium leaves out text set in a font of a thousandth of a point. pypdf and
+  pdfminer return it, going by the tables that come with the Split-View set
+  (see [the benchmarks](../benchmarks/README.md)).
+- The order in which text comes out depends on the extractor when the order in
+  the file is not the order on the page. A document can be laid out so that
+  its sentences read one way to the eye and another way to a model, with
+  nothing hidden at all. This is not checked.
 
 ## Text layers
 
@@ -63,13 +90,22 @@ have run into so far:
   block in a conference template.
 - Slide overlays, where each step of an animation leaves earlier or later
   content invisible on the page.
+- The LaTeX source of equations, attached to them as replacement text by
+  accessibility packages for the benefit of screen readers. Some conference
+  templates load such a package by default.
+- Placeholder text of a slide or a drawing ("Image goes here") under the
+  picture that replaced it, and the header and footer a browser adds when a
+  web page is printed to PDF and then cropped into a figure.
 
-The scanner drops hidden text that repeats what is visible elsewhere and
-ignores short fragments, which removes most of this. What remains is reported
-as `hidden-text`, correctly: the text is there and it is hidden. On the small
-sample of published papers we tried, about one in twenty-five came out as
-`review` for this reason and none as `flagged`. A proper measurement, on
-thousands of documents of each kind, has not been done yet.
+The scanner drops hidden text that repeats what is visible elsewhere, ignores
+fragments with no line of running text in them, and leaves replacement text
+alone unless it reads like an instruction, which removes most of this. What
+remains is reported as `hidden-text`, correctly: the text is there and it is
+hidden. Of 1,074 papers from arXiv and ICML, 29 came out as `review` for this
+reason, one in 37, and none as `flagged` (see
+[the benchmarks](../benchmarks/README.md)). That is for machine learning
+papers and their neighbours, in English, made with LaTeX. For CVs, tenders,
+court filings and anything made with Word we have no such figure.
 
 ## Instructions that are not recognised
 
@@ -81,12 +117,29 @@ fallback, and it is the reason hidden text is reported at all, but it does
 mean the difference between `review` and `flagged` can be bought with a
 thesaurus.
 
-The classifier narrows this and brings problems of its own. Models of this
-kind were trained on chat inputs. On documents they are erratic: the default
-model caught a Portuguese paraphrase and missed a Spanish and a German one in
-our spot checks, and it scored a sentence from a paper *about* prompt
-injection well above the alarm threshold. This is why it only sees concealed
+How cheaply, we measured. One public set has 104 injected messages, a dozen
+wordings each of eight kinds of request. The rule files recognised a tenth of
+them. We wrote rules reading half of the messages, which took that half to
+83 %, and the other half to 20 %. On hand-written attacks in several
+languages that the rules had never seen, they recognise about two thirds, and
+on collections of chatbot jailbreaks between 7 % and 38 %. The rules
+are at their best on what hidden prompts in documents have actually said so
+far, which is a narrow and repetitive genre, and that is all that can be
+claimed for them.
+
+The classifier narrows this and brings problems of its own. The default model
+recognised 91 % of those 104 messages without any help. Models of this kind
+were trained on chat inputs, though, and on documents they are erratic: it
+caught a Portuguese paraphrase and missed a Spanish and a German one in our
+spot checks, it scored a sentence from a paper *about* prompt injection well
+above the alarm threshold, and on benign text full of trigger words it raises
+several times as many alarms as the rules. This is why it only sees concealed
 text unless told otherwise.
+
+Disguises are read through as far as they are known: letters replaced by
+look-alikes or by digits, zero-width characters inside words, letters spaced
+out, base64. ROT13 and other ciphers are not, and neither is base64 broken
+across lines or objects.
 
 The Chinese and Japanese lexicons have not been reviewed by native speakers.
 

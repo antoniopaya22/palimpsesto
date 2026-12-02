@@ -124,21 +124,38 @@ synthetic cases for individual techniques):
 | Concealed content reported | 105 / 106 | 106 / 106 | 98 / 106 |
 | Flagged as a hidden instruction | 103 / 106 | 106 / 106 | 96 / 106 |
 | False alarms | 0 / 6 | 0 / 6 | 0 / 6 |
-| Time for all 1,157 pages | 63 s | 109 s | 32 s |
+| Time for all 1,157 pages | 81 s | 144 s | 49 s |
 
 The three that `standard` does not flag are one scanned CV whose prompt is in
 the OCR text layer (reported as unverified) and two synthetic files with
 upside-down text, which we report as hard to read rather than hidden. Of the
 106, 89 are real CVs and papers and 17 are synthetic.
 
-On 51 published papers that happened to be on the same disk (1,258 pages):
-none flagged, two marked for review because they really do contain hidden
-text, a clipped figure in one and a leftover draft page in the other.
+On papers nobody has reported a hidden prompt in (a sample of arXiv
+submissions from two different months and one of ICML 2025, 1,074 papers and
+25,079 pages): none flagged, 29 marked for review. The ones we opened really
+do contain hidden text, most of it figure labels that are clipped or covered.
 
-That is a small corpus and somebody else's. We have not yet run the scanner
-over thousands of ordinary documents, which is what a false-alarm rate worth
-quoting needs, and there is no public multilingual test set to run it over at
-all. Both are on the list.
+On every arXiv version of 20 papers known to have carried a hidden prompt, 68
+PDFs: the 22 versions that have the prompt are flagged and none of the others
+is.
+
+On a grid of synthetic papers, eleven hiding techniques in ten languages:
+the nine techniques that hide text on the page are found in all 180
+documents, and none of 40 controls is reported.
+
+What recognises an instruction once the hidden text is found is a set of
+rules per language, and rules know what they were written for. On hand-written
+attacks in several languages that they had never seen they recognise about two
+thirds; on paraphrases of requests to an agent, a fifth. Hidden text that is
+not recognised as an instruction is still reported as hidden text, and there
+is an optional classifier for those who need more.
+
+All of this is for PDFs, and mostly for papers in English. We have no
+false-alarm figure for CVs, tenders, court filings or anything made with
+Word, and no real hidden prompts outside English beyond a handful quoted in
+court notices. The numbers, the caveats and the way to reproduce them are in
+[benchmarks/](benchmarks/README.md).
 
 ## What it does not do
 

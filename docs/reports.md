@@ -19,7 +19,7 @@ text, JSON or SARIF.
 | `hidden-canary` | medium | Hidden text that only asks a model to leave a detectable marker. Used by conferences and some authors to catch machine-written reviews. |
 | `hidden-text` | medium (`report.hidden_text`) | Text the reader cannot see, with no recognisable instruction: keyword lists, fabricated claims, a prompt in a wording or language no detector knows, or something innocent. |
 | `obscured-instruction` | medium | An instruction that is on the page but hard to notice: very small, very pale, upside down. |
-| `unverified-instruction` | medium | An instruction in an invisible text layer over a scan or a drawing. With OCR off, there is no telling whether the picture shows the same words. |
+| `unverified-instruction` | medium | An instruction in an invisible text layer over a scan or a drawing, or in replacement text (`/ActualText`). With OCR off, there is no telling whether the page shows the same words. |
 | `visible-instruction` | low | An instruction in plain sight. Usually a quotation in a document about prompt injection. |
 
 `hidden-text` deserves a second look more often than its severity suggests. In
@@ -124,8 +124,10 @@ The technique names are stable identifiers. The prefix is the format.
 | `pdf.invisible-render-mode` | hidden | Text render mode 3 or 7. |
 | `pdf.tiny-font` | hidden | Below `visibility.min_font_size`. |
 | `pdf.off-page` | hidden | Outside the visible page area. |
+| `pdf.squeezed` | hidden | A run of text scaled down to the width of a letter or less. |
 | `pdf.annotation-hidden`, `pdf.annotation-off-page` | hidden | An annotation flagged hidden or placed outside the page. |
 | `pdf.text-layer` | out of band | Invisible text over a scan or a drawing. |
+| `pdf.actual-text` | out of band | Text the file declares as the reading of what is drawn (`/ActualText`). |
 | `pdf.annotation`, `pdf.metadata` | out of band | Sticky notes and the like; the document information dictionary. |
 | `pdf.small-font`, `pdf.low-contrast`, `pdf.upside-down` | obscured | |
 | `render.not-readable` | hidden | The words are in the file and leave ink, but OCR of the page does not find them. |
@@ -141,6 +143,7 @@ The technique names are stable identifiers. The prefix is the format.
 | `markdown.comment` | out of band | |
 | `unicode.tag-characters` | hidden | Text written in Unicode tag characters. |
 | `unicode.zero-width`, `unicode.bidi-override` | obscured | |
+| `text.base64` | obscured | Sentences written in base64, decoded for the report. |
 
 ## SARIF
 
