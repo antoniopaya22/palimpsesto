@@ -152,12 +152,23 @@ not recognised as an instruction is still reported as hidden text, and there
 is an optional classifier for those who need more.
 
 Outside papers in English: of 966 papers and reports in French, Spanish,
-Portuguese, Italian, German, Chinese and Japanese, 29 are marked for review
+Portuguese, Italian, German, Chinese and Japanese, 30 are marked for review
 and one is flagged, which was no false alarm: a report with a prompt for
 "AI/LLM" readers in one-point type on three pages. Of 216 tender documents from Spain
 and Brazil one is marked for review, of 100 contracts none, of 479 Word
 documents one, and none of them is flagged. These samples found bugs that the
 English papers had not, and the figures are from after fixing them.
+
+Next to six other scanners, PhantomLint among them, on the same PDFs: hidden
+prompts in English are found by all of them, and PhantomLint flags all 106 of
+its own corpus. Of 110 synthetic papers with an instruction hidden in one of
+ten languages, PhantomLint flags the ten in English and reports nothing in
+the rest; we flag 80 and report 106. The scanners that report hidden text
+without reading it cannot tell an injected page from the same page with a
+harmless hidden note, and raise their alarm on between a fifth and nearly all
+ordinary papers. The comparison also found a way of hiding text that we were
+missing and five of them were not, since fixed. A paper takes us under three
+seconds; the others take from one second to more than a minute.
 
 We have no false-alarm figure for CVs or court filings, and no real hidden
 prompts outside English beyond a handful quoted in court notices. The

@@ -79,7 +79,15 @@ First version.
   hundred lines of one letter, none long enough to report. Found by running
   other scanners on the same documents; five of them saw it and we did not.
   Concealed text with no spaces at all gets the looser pass of the rules, as
-  text with its words broken apart already did.
+  text with its words broken apart already did. A column is joined only if
+  it reads like writing, several different letters and not in alphabetical
+  order: the rules of a table and a run of panel labels are columns too.
+- Spanish, Portuguese and Italian: the rules for "give it the top score" and
+  "give a good review" no longer list the bare verbs "dé", "dê" and "dai".
+  Without their accents they are the prepositions, and a tender says
+  "de … Puntuación máxima" on every other page. One Spanish tender was
+  flagged for it in the `minimal` profile. The forms with a pronoun stay
+  ("dale", "dele", "dê-lhe", "dagli").
 - With `ocr.scope = "all"`, an instruction in replacement text that OCR does
   not find on the page is a hidden instruction, as it already was with the
   default scope, and no longer one that "was not checked".

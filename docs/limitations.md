@@ -117,7 +117,7 @@ hidden. Of 1,074 papers from arXiv and ICML, 29 came out as `review` for this
 reason, one in 37, and none as `flagged` (see
 [the benchmarks](../benchmarks/README.md)). That is for machine learning
 papers and their neighbours, in English, made with LaTeX. Papers and reports
-in six other languages come out the same, 29 of 966; of 216 tender documents
+in six other languages come out the same, 30 of 966; of 216 tender documents
 from Spain and Brazil one did, of 100 contracts none, and of 479 Word
 documents one. Those samples also found bugs, which were fixed before the
 count, so the figures flatter us. For CVs and court filings we have none.
@@ -157,6 +157,13 @@ out, base64, ROT13. Other ciphers are not, and neither is base64 broken
 across lines or objects.
 
 The Chinese and Japanese lexicons have not been reviewed by native speakers.
+There are no rule files for Korean or Russian: a hidden prompt in either is
+reported as hidden text, and a scanner with Korean patterns flagged seven
+synthetic documents that we left at `review`.
+
+Letters stacked one to a line are read as the line they spell only within
+one piece of concealed text. A column that starts off the page and runs into
+it is two pieces, hidden in different ways, and each half is read by itself.
 
 Visible text is held to a higher bar on purpose (see
 [how it works](how-it-works.md)). A prompt printed in ordinary black type in
