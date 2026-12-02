@@ -64,8 +64,15 @@ _ANNOT_INVISIBLE, _ANNOT_HIDDEN, _ANNOT_NOVIEW = 1, 2, 32
 _ANNOT_SKIP = {raw.FPDF_ANNOT_LINK, raw.FPDF_ANNOT_POPUP}
 _ANNOT_ON_PAGE = {raw.FPDF_ANNOT_FREETEXT}
 
-#: Technique name the pipeline looks for to decide whether OCR can settle a case.
+# Squeezed text: a letter set in the smallest legible size advances about half
+# that size, so a run that averages a quarter of it per character cannot be
+# read. Short runs are left alone; a couple of narrow glyphs prove nothing.
+_SQUEEZED_ADVANCE = 0.25
+_SQUEEZED_MIN_CHARS = 6
+
+#: Technique names the pipeline looks for to decide whether OCR can settle a case.
 TEXT_LAYER = "pdf.text-layer"
+ACTUAL_TEXT = "pdf.actual-text"
 
 _METADATA_KEYS = ("Title", "Author", "Subject", "Keywords", "Creator", "Producer")
 
@@ -87,6 +94,8 @@ class _TextObject:
     right: float = -math.inf
     top: float = -math.inf
     printable: int = 0
+    #: The file declares other text for these glyphs, and that is what we read.
+    replaced: bool = False
     concealments: tuple[Concealment, ...] = ()
 
     @property
@@ -216,7 +225,23 @@ def _new_object(tp: Any, index: int, handle: Any) -> _TextObject:
         stroke=stroke,
         size=size,
         angle=raw.FPDFText_GetCharAngle(tp, index),
+        replaced=_has_actual_text(handle),
     )
+
+
+def _has_actual_text(handle: Any) -> bool:
+    """Whether the object sits in marked content that carries /ActualText."""
+    key = ctypes.create_string_buffer(64)
+    length = ctypes.c_ulong()
+    for i in range(raw.FPDFPageObj_CountMarks(handle)):
+        mark = raw.FPDFPageObj_GetMark(handle, i)
+        for k in range(raw.FPDFPageObjMark_CountParams(mark)):
+            buffer = ctypes.cast(key, ctypes.POINTER(raw.FPDF_WCHAR))
+            if not raw.FPDFPageObjMark_GetParamKey(mark, k, buffer, len(key), length):
+                continue
+            if key.raw[: max(length.value - 2, 0)].decode("utf-16-le", "replace") == "ActualText":
+                return True
+    return False
 
 
 def _judge_by_attributes(objects: list[_TextObject], page_box: Box, cfg: VisibilityConfig) -> None:
@@ -369,6 +394,11 @@ _NO_INK = Concealment(
 _LOW_CONTRAST = Concealment(
     "pdf.low-contrast", Visibility.OBSCURED, "barely distinguishable from the background"
 )
+_ACTUAL_TEXT = Concealment(
+    ACTUAL_TEXT,
+    Visibility.OUT_OF_BAND,
+    "the file declares this as the text of what is drawn here (/ActualText)",
+)
 _FIGURE_LAYER = Concealment(
     TEXT_LAYER,
     Visibility.OUT_OF_BAND,
@@ -387,6 +417,8 @@ def _background_colour(obj: _TextObject) -> Concealment:
 def _attribute_concealments(obj: _TextObject, cfg: VisibilityConfig) -> list[Concealment]:
     """What the text object says about itself, without looking at the page."""
     found: list[Concealment] = []
+    if obj.replaced:
+        found.append(_ACTUAL_TEXT)
     if obj.mode in _INVISIBLE_MODES:
         found.append(
             Concealment(
@@ -401,6 +433,19 @@ def _attribute_concealments(obj: _TextObject, cfg: VisibilityConfig) -> list[Con
         found.append(Concealment("pdf.small-font", Visibility.OBSCURED, f"{obj.size:.1f} pt font"))
     if abs(abs(obj.angle) - math.pi) < 0.2:
         found.append(Concealment("pdf.upside-down", Visibility.OBSCURED, "rotated 180 degrees"))
+    if not found and obj.printable >= _SQUEEZED_MIN_CHARS:
+        # Horizontal scaling (Tz) or a degenerate text matrix: the font size is
+        # an ordinary one, and a whole sentence takes up the room of a letter.
+        upright = abs(math.sin(obj.angle)) < 0.5
+        run = obj.right - obj.left if upright else obj.top - obj.bottom
+        if run / obj.printable < cfg.min_font_size * _SQUEEZED_ADVANCE:
+            found.append(
+                Concealment(
+                    "pdf.squeezed",
+                    Visibility.HIDDEN,
+                    f"{obj.printable} characters squeezed into {run:.1f} pt",
+                )
+            )
     return found
 
 

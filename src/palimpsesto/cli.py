@@ -174,8 +174,7 @@ def _check_lexicons(paths: list[Path]) -> int:
                 problems += 1
                 print(f"{path}: {rule.id}: no examples")
             for example in rule.examples:
-                fired = {signal.rule for signal in detector.assess(example).signals}
-                if rule.qualified_id not in fired:
+                if rule.qualified_id not in detector.rules_matching(example):
                     problems += 1
                     print(f"{path}: {rule.id}: does not match its example {example!r}")
         print(f"{path}: {lexicon.language}, {len(lexicon.rules)} rules")

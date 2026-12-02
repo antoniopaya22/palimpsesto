@@ -21,7 +21,8 @@ _RULES = {
     "hidden-text": "The document contains text a reader cannot see.",
     "obscured-instruction": "Hard-to-read text gives instructions to a language model.",
     "unverified-instruction": (
-        "An invisible text layer over a scan or a drawing gives instructions to a language model."
+        "A text layer or replacement text, not compared with what the page shows, "
+        "gives instructions to a language model."
     ),
     "visible-instruction": "Visible text reads like instructions to a language model.",
 }

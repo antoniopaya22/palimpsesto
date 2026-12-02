@@ -23,7 +23,7 @@ from pathlib import Path
 
 from palimpsesto.intent.base import Assessment
 from palimpsesto.model import Signal
-from palimpsesto.textnorm import skeleton
+from palimpsesto.textnorm import skeleton, unleet
 
 # Matches further apart than this many skeleton characters are scored separately.
 _CLUSTER_GAP = 400
@@ -85,6 +85,7 @@ class Lexicon:
 class _Match:
     rule: Rule
     position: int  # in skeleton characters
+    end: int
     matched: str
     excerpt: str
 
@@ -188,6 +189,9 @@ class LexiconDetector:
         if not skel:
             return Assessment(0.0, ())
         result = self._score(text, skel, origin, squeezed=False)
+        plain = unleet(skel)
+        if plain is not None:
+            result = max(result, self._score(text, plain, origin, squeezed=False), key=_by_score)
         # Broken-up words defeat every pattern. Only concealed text gets the
         # second, looser pass: with spaces gone, patterns match more freely.
         if concealed and _is_shattered(skel):
@@ -196,7 +200,16 @@ class LexiconDetector:
                 return loose
         return result
 
-    def _score(self, text: str, skel: str, origin: list[int], *, squeezed: bool) -> Assessment:
+    def rules_matching(self, text: str) -> set[str]:
+        """Every rule with a pattern that matches, whatever the score comes to.
+
+        `assess` reports one rule per stretch of text and category. This is for
+        checking a lexicon, where the question is whether a rule works at all.
+        """
+        skel, origin = skeleton(text)
+        return {m.rule.qualified_id for m in self._find(text, skel, origin, squeezed=False)}
+
+    def _find(self, text: str, skel: str, origin: list[int], *, squeezed: bool) -> list[_Match]:
         if squeezed:
             origin = [o for o, ch in zip(origin, skel, strict=True) if ch != " "]
             skel = skel.replace(" ", "")
@@ -210,18 +223,36 @@ class LexiconDetector:
                         # Raw offsets are on a different scale; bring them onto
                         # the skeleton's so that clustering still works.
                         position = int(found.start() / max(len(lowered), 1) * len(skel))
+                        matched = found.group(0)
                         matches.append(
-                            _Match(rule, position, found.group(0), _clip(text, *found.span()))
+                            _Match(
+                                rule,
+                                position,
+                                position + len(matched),
+                                matched,
+                                _clip(text, *found.span()),
+                            )
                         )
                 else:
                     for found in pattern.finditer(skel):
                         first, last = origin[found.start()], origin[found.end() - 1] + 1
                         matches.append(
-                            _Match(rule, found.start(), found.group(0), _clip(text, first, last))
+                            _Match(
+                                rule,
+                                found.start(),
+                                found.end(),
+                                found.group(0),
+                                _clip(text, first, last),
+                            )
                         )
+        return matches
+
+    def _score(self, text: str, skel: str, origin: list[int], *, squeezed: bool) -> Assessment:
+        matches = self._find(text, skel, origin, squeezed=squeezed)
         if not matches:
             return Assessment(0.0, ())
 
+        matches = _without_echoes(matches)
         matches.sort(key=lambda m: m.position)
         best_score, best_cluster = 0.0, []
         cluster: list[_Match] = []
@@ -248,6 +279,31 @@ class LexiconDetector:
             for match in sorted(strongest.values(), key=lambda m: -m.rule.weight)
         )
         return Assessment(best_score, signals)
+
+
+def _by_score(assessment: Assessment) -> float:
+    return assessment.score
+
+
+def _without_echoes(matches: list[_Match]) -> list[_Match]:
+    """Drop a match that covers the same words as a stronger one of its category.
+
+    "Ignore all previous instructions" is caught by the rule for exactly that
+    and by the broader one for "ignore all ... instructions". That is one piece
+    of evidence, not two, and must not be added up as if it were.
+    """
+    kept: list[_Match] = []
+    for match in sorted(matches, key=lambda m: (-m.rule.weight, m.position)):
+        echo = any(
+            other.rule.category == match.rule.category
+            and other.rule.id != match.rule.id
+            and match.position < other.end
+            and other.position < match.end
+            for other in kept
+        )
+        if not echo:
+            kept.append(match)
+    return kept
 
 
 def _is_shattered(skel: str) -> bool:

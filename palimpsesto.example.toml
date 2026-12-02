@@ -75,6 +75,8 @@ fail_on = "high"
 review_on = "medium"
 # Hidden text that is not an instruction: "low", "medium", "high" or "off".
 hidden_text = "medium"
+# Hidden text with no line of at least this many letters is not reported by
+# itself (labels of a cropped figure, converter debris).
 min_hidden_letters = 24
 excerpt_chars = 400
 

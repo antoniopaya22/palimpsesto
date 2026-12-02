@@ -128,8 +128,11 @@ class ReportConfig:
     #: Severity of hidden text that does not look like an instruction.
     #: "off" stops reporting it.
     hidden_text: str = "medium"
-    #: Hidden text with fewer letters than this is not worth a finding by itself
-    #: (clipped axis labels, stray characters left by a converter).
+    #: Hidden text needs a line with at least this many letters to be worth a
+    #: finding by itself. Less than that is debris: the axis labels of a cropped
+    #: figure, stray characters left by a converter. A Chinese, Japanese or
+    #: Korean character counts as three letters. Outside PDF, where a line break
+    #: says nothing about layout, the whole text counts as one line.
     min_hidden_letters: int = 24
     #: Findings quote at most this many characters of the offending text.
     excerpt_chars: int = 400

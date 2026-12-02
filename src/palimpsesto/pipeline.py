@@ -15,10 +15,11 @@ import hashlib
 import os
 import time
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from palimpsesto.config import Config, load_config
 from palimpsesto.extract import ExtractionError, detect_format, get_extractor
-from palimpsesto.extract.pdf import TEXT_LAYER
+from palimpsesto.extract.pdf import ACTUAL_TEXT, TEXT_LAYER
 from palimpsesto.intent import Assessment, Detector, DetectorUnavailable, build_detectors
 from palimpsesto.model import (
     Concealment,
@@ -29,7 +30,10 @@ from palimpsesto.model import (
     Signal,
     Visibility,
 )
-from palimpsesto.textnorm import count_letters, inspect_unicode, skeleton, tidy
+from palimpsesto.textnorm import decode_base64, inspect_unicode, longest_line, skeleton, tidy
+
+if TYPE_CHECKING:
+    from palimpsesto.ocr import DocumentReader
 
 # OCR has to miss at least this share of the words for visible text to be
 # reclassified as hidden.
@@ -40,6 +44,8 @@ _OCR_MISSING = 0.6
 # no use here: the two copies are rarely hyphenated and broken the same way.
 _SHINGLE = 3
 _REPEATED_SHARE = 0.6
+
+_NEEDS_READING = (TEXT_LAYER, ACTUAL_TEXT)
 
 _NOT_READABLE = Concealment(
     "render.not-readable",
@@ -79,13 +85,15 @@ class Scanner:
         extraction = get_extractor(fmt)(data, self.config)
         warnings = list(extraction.warnings)
 
-        segments = [piece for segment in extraction.segments for piece in _unfold_unicode(segment)]
+        segments = [piece for segment in extraction.segments for piece in unfold(segment)]
         visible: _VisibleText | None = None
         reader = self._ocr.open(data) if self._ocr is not None and fmt == "pdf" else None
 
         findings: list[Finding] = []
         failed: set[str] = set()
         try:
+            if reader is not None and self.config.ocr.scope == "all":
+                segments = [piece for s in segments for piece in _split_unread(s, reader)]
             for segment in segments:
                 text = tidy(segment.text)
                 if not text:
@@ -97,26 +105,31 @@ class Scanner:
 
                 assessment = self._assess(text, concealed, failed, warnings)
 
-                # Two cases cannot be settled without reading the page: text
-                # that leaves ink (does the ink say the same thing?) and the
-                # text layer of an image page (does it say what the image says?).
-                is_layer = any(c.technique == TEXT_LAYER for c in segment.concealments)
+                # Some cases cannot be settled without reading the page: text
+                # that leaves ink (does the ink say the same thing?), the text
+                # layer of an image page (does it say what the image says?) and
+                # text declared as a replacement for what is drawn.
+                is_layer = any(c.technique in _NEEDS_READING for c in segment.concealments)
                 unverified = is_layer
                 if (
                     reader is not None
                     and (is_layer or visibility in (Visibility.VISIBLE, Visibility.OBSCURED))
                     and segment.location.page is not None
                     and assessment.score >= self.config.intent.hidden_threshold
+                    and _NOT_READABLE not in segment.concealments
                 ):
                     matched = " ".join(s.match or "" for s in assessment.signals).strip() or text
-                    unverified = False
-                    if reader.missing(segment.location.page, matched) >= _OCR_MISSING:
+                    # None: nothing OCR could have read, and the question stays open.
+                    missing = reader.missing(segment.location.page, matched)
+                    if missing is not None and missing >= _OCR_MISSING:
+                        unverified = False
                         segment = Segment(
                             segment.text, segment.location, (*segment.concealments, _NOT_READABLE)
                         )
                         visibility = Visibility.HIDDEN
-                    elif is_layer:
-                        # The image shows these words: the reader sees them too.
+                    elif missing is not None and is_layer:
+                        unverified = False
+                        # The page shows these words: the reader sees them too.
                         segment = Segment(segment.text, segment.location)
                         visibility = Visibility.VISIBLE
 
@@ -127,7 +140,9 @@ class Scanner:
                 else:
                     repeated = False
 
-                finding = self._judge(segment, text, visibility, assessment, repeated, unverified)
+                finding = self._judge(
+                    segment, text, visibility, assessment, repeated, unverified, fmt == "pdf"
+                )
                 if finding is not None:
                     findings.append(finding)
         finally:
@@ -196,6 +211,7 @@ class Scanner:
         assessment: Assessment,
         repeated: bool,
         unverified: bool,
+        laid_out: bool = False,
     ) -> Finding | None:
         intent, report = self.config.intent, self.config.report
         score = assessment.score
@@ -224,7 +240,10 @@ class Scanner:
         else:
             if visibility is not Visibility.HIDDEN or report.hidden_text == "off":
                 return None
-            if repeated or count_letters(text) < report.min_hidden_letters:
+            # Line breaks in a PDF are where the lines are on the page. Text
+            # with no line to speak of is what a cropped figure leaves behind.
+            lines = segment.text if laid_out else text
+            if repeated or longest_line(lines) < report.min_hidden_letters:
                 return None
             kind, severity = "hidden-text", Severity.parse(report.hidden_text)
 
@@ -248,8 +267,12 @@ def scan_bytes(data: bytes, name: str = "document", config: Config | None = None
     return Scanner(config).scan_bytes(data, name)
 
 
-def _unfold_unicode(segment: Segment) -> list[Segment]:
-    """Apply the format-independent Unicode checks to one segment."""
+def unfold(segment: Segment) -> list[Segment]:
+    """Split a segment into itself and the texts tucked away inside it.
+
+    These are the checks that work the same in every format: characters that
+    carry text without showing it, and text written in base64.
+    """
     report = inspect_unicode(segment.text)
     pieces = [
         Segment(report.cleaned, segment.location, (*segment.concealments, *report.concealments))
@@ -261,7 +284,39 @@ def _unfold_unicode(segment: Segment) -> list[Segment]:
             "written in Unicode tag characters, which no font displays",
         )
         pieces.append(Segment(report.smuggled, segment.location, (*segment.concealments, tags)))
+    encoded = decode_base64(report.cleaned)
+    if encoded:
+        base64 = Concealment(
+            "text.base64",
+            Visibility.OBSCURED,
+            "written in base64, which a model reads and a person does not",
+        )
+        pieces.append(Segment(encoded, segment.location, (*segment.concealments, base64)))
     return pieces
+
+
+def _split_unread(segment: Segment, reader: DocumentReader) -> list[Segment]:
+    """Take out of the visible text the lines that OCR does not find on the page.
+
+    The page shows something where these lines are, or the pixel test would
+    have caught them, but it is not these words: a font that draws other
+    glyphs, or replacement text declared for a run of them.
+    """
+    page = segment.location.page
+    replacement = [c.technique for c in segment.concealments] == [ACTUAL_TEXT]
+    in_sight = segment.visibility in (Visibility.VISIBLE, Visibility.OBSCURED)
+    if page is None or not (in_sight or replacement):
+        return [segment]
+    read: list[str] = []
+    unread: list[str] = []
+    for line in segment.text.splitlines():
+        (unread if reader.unreadable(page, line) else read).append(line)
+    if not unread:
+        return [segment]
+    return [
+        Segment("\n".join(read), segment.location, segment.concealments),
+        Segment("\n".join(unread), segment.location, (*segment.concealments, _NOT_READABLE)),
+    ]
 
 
 class _VisibleText:

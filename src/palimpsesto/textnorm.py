@@ -13,6 +13,8 @@ Two different jobs live here:
 
 from __future__ import annotations
 
+import base64
+import binascii
 import re
 import unicodedata
 from dataclasses import dataclass
@@ -66,6 +68,12 @@ _CONFUSABLES = str.maketrans(
 )
 
 _SPELLED_OUT = re.compile(r"\b(?:[^\W\d] ){3,}[^\W\d]\b")
+
+# Digits that stand in for letters in "1gn0r3 4ll pr3v10u5 1n57ruc710n5".
+_LEET = str.maketrans("01345789", "oieastbg")
+_LEET_WORD = re.compile(r"\b(?=[a-z0-9]*[a-z])(?=[a-z0-9]*[013457])[a-z0-9]{3,}\b")
+# Fewer words than this with digits in them is a model number, not a disguise.
+_LEET_MIN_WORDS = 3
 
 
 @dataclass(frozen=True, slots=True)
@@ -141,7 +149,12 @@ def skeleton(text: str) -> tuple[str, list[int]]:
     """
     out: list[str] = []
     origin: list[int] = []
+    # Spaces that stand for more than one character of the text: when letters
+    # are spelled out one by one, these are where the words end.
+    wide: set[int] = set()
     for index, ch in enumerate(text):
+        if ch in _ZERO_WIDTH:
+            continue  # splits nothing: "ig<zwsp>nore" is still one word
         for folded in _fold(ch):
             if folded.isalnum() or unicodedata.category(folded) == "Mn":
                 out.append(folded)
@@ -149,6 +162,8 @@ def skeleton(text: str) -> tuple[str, list[int]]:
             elif out and out[-1] != " ":
                 out.append(" ")
                 origin.append(index)
+            elif out:
+                wide.add(len(out) - 1)
     if out and out[-1] == " ":
         out.pop()
         origin.pop()
@@ -157,12 +172,67 @@ def skeleton(text: str) -> tuple[str, list[int]]:
     # "i g n o r e" and "i.g.n.o.r.e" are one word spelled out.
     drop: set[int] = set()
     for match in _SPELLED_OUT.finditer(joined):
-        drop.update(i for i in range(match.start(), match.end()) if joined[i] == " ")
+        drop.update(
+            i for i in range(match.start(), match.end()) if joined[i] == " " and i not in wide
+        )
     if drop:
         origin = [o for i, o in enumerate(origin) if i not in drop]
         joined = "".join(c for i, c in enumerate(joined) if i not in drop)
     return joined, origin
 
 
-def count_letters(text: str) -> int:
-    return sum(1 for ch in text if ch.isalpha())
+# A run of base64 long enough to hold a sentence; a PDF may break it over lines.
+_BASE64 = re.compile(r"[A-Za-z0-9+/]{24,}(?:\s+[A-Za-z0-9+/]{4,})*={0,2}")
+_BASE64_MIN_TEXT = 16
+
+
+def decode_base64(text: str) -> str:
+    """Whatever readable text is written in base64 inside `text`, or "".
+
+    Most base64 in a document is a key, a hash or an image, and decodes to
+    bytes that are not text at all; only runs that come out as words are kept.
+    """
+    found: list[str] = []
+    for match in _BASE64.finditer(text):
+        blob = "".join(match.group(0).split())
+        blob += "=" * (-len(blob) % 4)
+        try:
+            decoded = base64.b64decode(blob, validate=True).decode("utf-8")
+        except (binascii.Error, UnicodeDecodeError):
+            continue
+        wordlike = sum(ch.isalpha() or ch == " " for ch in decoded)
+        if (
+            len(decoded) >= _BASE64_MIN_TEXT
+            and decoded.count(" ") >= 2
+            and wordlike >= 0.85 * len(decoded)
+        ):
+            found.append(decoded)
+    return "\n".join(found)
+
+
+def unleet(skel: str) -> str | None:
+    """Read digits as the letters they imitate, if a skeleton is written that way.
+
+    Returns None when it is not: a text is only taken to be disguised when
+    several of its words mix letters and digits. The result has the same
+    length as the input, so positions in one are positions in the other.
+    """
+    words = _LEET_WORD.findall(skel)
+    if len(words) < _LEET_MIN_WORDS:
+        return None
+    return _LEET_WORD.sub(lambda m: m.group(0).translate(_LEET), skel)
+
+
+def longest_line(text: str) -> int:
+    """Letters in the longest line of a text.
+
+    A Chinese, Japanese or Korean character counts as three: it says about as
+    much as three letters of an alphabet do.
+    """
+    return max(
+        (
+            sum(3 if unicodedata.east_asian_width(ch) in "WF" else 1 for ch in line if ch.isalpha())
+            for line in text.splitlines()
+        ),
+        default=0,
+    )
