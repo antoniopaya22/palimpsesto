@@ -447,9 +447,12 @@ def test_letters_stacked_one_to_a_line_are_read_as_the_line_they_spell(scanner: 
     note = "Registration marks for the print shop and nothing else at all"
     report = scanner.scan_bytes(build_pdf(body_stream() + column(note)), "paper.pdf")
     assert set(kinds(report)) == {"hidden-text"}
-    # A handful of stray letters is still what a cropped figure leaves behind.
-    report = scanner.scan_bytes(build_pdf(body_stream() + column("a b c d e f g")), "paper.pdf")
-    assert kinds(report) == []
+    # A handful of stray letters is still what a cropped figure leaves behind,
+    # a column of bars is the rule of a table, however long, and letters in
+    # the order of the alphabet are the labels of something.
+    for debris in ("a b c d e f g", "I" * 60 + "R", "NOPQRSTUVWXYZabdefghnqrtuvwxyz"):
+        report = scanner.scan_bytes(build_pdf(body_stream() + column(debris)), "paper.pdf")
+        assert kinds(report) == [], debris
 
 
 def test_text_outside_crop_box(scanner: Scanner) -> None:

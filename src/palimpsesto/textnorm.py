@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import itertools
 import re
 import unicodedata
 from dataclasses import dataclass
@@ -249,8 +250,14 @@ def unleet(skel: str) -> str | None:
     return _LEET_WORD.sub(lambda m: m.group(0).translate(_LEET), skel)
 
 
-# How many one-character lines in a row make a column of stacked letters.
+# How many one-character lines in a row make a column of stacked letters,
+# and what makes the column writing. A ruled table or the ticks of an axis
+# come out as a column of one bar after another, and the labels of a row of
+# panels as a stretch of the alphabet, in order; writing has several letters
+# and goes up the alphabet about as often as down.
 _STACK_MIN = 12
+_STACK_LETTERS = 6
+_STACK_IN_ORDER = 0.8
 
 
 def restack(text: str) -> str:
@@ -268,7 +275,13 @@ def restack(text: str) -> str:
     column: list[str] = []
 
     def flush() -> None:
-        if len(column) >= _STACK_MIN:
+        letters = [ch.casefold() for ch in column if ch.isalpha()]
+        rising = sum(a <= b for a, b in itertools.pairwise(letters))
+        if (
+            len(column) >= _STACK_MIN
+            and len(set(letters)) >= _STACK_LETTERS
+            and rising < _STACK_IN_ORDER * (len(letters) - 1)
+        ):
             out.append("".join(column))
         else:
             out.extend(column)
