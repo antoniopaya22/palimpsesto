@@ -1,0 +1,71 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "palimpsesto"
+version = "0.1.0"
+description = "Prompt injection detector for documents: scientific manuscripts, tenders, CVs and anything else an LLM is asked to read."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+authors = [{ name = "Antonio Payá" }]
+keywords = ["prompt-injection", "llm-security", "pdf", "peer-review", "hidden-text"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "Intended Audience :: Information Technology",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Security",
+    "Topic :: Text Processing",
+]
+dependencies = [
+    "pypdfium2>=5.0",
+    "numpy>=1.26",
+]
+
+[project.optional-dependencies]
+# Each extra switches on one optional stage. None of them is needed for the
+# default profile.
+ocr = ["pytesseract>=0.3.10", "pillow>=10"]
+classifier = ["transformers>=4.44", "torch>=2.2"]
+dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.11"]
+
+[project.scripts]
+palimpsesto = "palimpsesto.cli:main"
+
+[project.urls]
+Repository = "https://github.com/antoniopaya22/palimpsesto"
+Issues = "https://github.com/antoniopaya22/palimpsesto/issues"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/palimpsesto"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+ignore = ["RUF001", "RUF002", "RUF003"]  # the lexicons and tests are full of look-alike characters on purpose
+
+[tool.ruff.lint.isort]
+known-first-party = ["palimpsesto", "builders", "conftest"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+files = ["src/palimpsesto"]
+
+[[tool.mypy.overrides]]
+module = ["pypdfium2.*", "pytesseract.*", "transformers.*", "PIL.*"]
+ignore_missing_imports = true

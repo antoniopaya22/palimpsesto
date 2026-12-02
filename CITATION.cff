@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "palimpsesto: a prompt injection detector for documents"
+type: software
+authors:
+  - family-names: Payá
+    given-names: Antonio
+repository-code: "https://github.com/antoniopaya22/palimpsesto"
+license: Apache-2.0
+version: 0.1.0
+keywords:
+  - prompt injection
+  - hidden text
+  - PDF
+  - peer review
+  - LLM security
