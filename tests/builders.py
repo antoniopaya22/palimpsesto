@@ -1,0 +1,122 @@
+"""Tiny writers for the test documents.
+
+The fixtures are built in code rather than checked in as binaries: a reader of
+a test can see exactly which trick the document uses, and nothing in the
+repository has to be trusted as "a PDF someone made once".
+"""
+
+from __future__ import annotations
+
+import io
+import zipfile
+
+PAGE_WIDTH, PAGE_HEIGHT = 612, 792
+
+# Enough ordinary text that a hidden line is the exception on the page.
+BODY = [
+    "Snails are slow. This paper measures how slow, using a ruler and a stopwatch.",
+    "We find that the median garden snail covers one metre in about twenty minutes.",
+    "The result holds across lettuce, cabbage and control conditions.",
+]
+
+
+def pdf_string(text: str) -> str:
+    return "(" + text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)") + ")"
+
+
+def show(text: str, x: float, y: float, size: float = 11, extra: str = "") -> str:
+    """Content-stream operators that draw `text` at (x, y)."""
+    return f"BT {extra} /F1 {size} Tf {x} {y} Td {pdf_string(text)} Tj ET\n"
+
+
+def body_stream() -> str:
+    return "".join(show(line, 72, 700 - 16 * i) for i, line in enumerate(BODY))
+
+
+def build_pdf(
+    content: str,
+    *,
+    info: dict[str, str] | None = None,
+    extra_objects: list[str] | None = None,
+    page_extra: str = "",
+    resources_extra: str = "",
+    catalog_extra: str = "",
+) -> bytes:
+    """A one-page PDF whose content stream is `content`.
+
+    `extra_objects` are appended as objects 6, 7, ... and can be referenced
+    from `page_extra`, `resources_extra` and `catalog_extra`.
+    """
+    stream = content.encode("latin-1")
+    objects = [
+        f"<< /Type /Catalog /Pages 2 0 R {catalog_extra} >>",
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {PAGE_WIDTH} {PAGE_HEIGHT}] "
+        f"/Contents 4 0 R /Resources << /Font << /F1 5 0 R >> {resources_extra} >> {page_extra} >>",
+        f"<< /Length {len(stream)} >>\nstream\n" + content + "\nendstream",
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        *(extra_objects or []),
+    ]
+    if info:
+        fields = " ".join(f"/{key} {pdf_string(value)}" for key, value in info.items())
+        objects.append(f"<< {fields} >>")
+
+    out = io.BytesIO()
+    out.write(b"%PDF-1.7\n")
+    offsets = []
+    for number, body in enumerate(objects, start=1):
+        offsets.append(out.tell())
+        out.write(f"{number} 0 obj\n{body}\nendobj\n".encode("latin-1"))
+    xref = out.tell()
+    out.write(f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode())
+    for offset in offsets:
+        out.write(f"{offset:010d} 00000 n \n".encode())
+    trailer = f"/Size {len(objects) + 1} /Root 1 0 R"
+    if info:
+        trailer += f" /Info {len(objects)} 0 R"
+    out.write(f"trailer\n<< {trailer} >>\nstartxref\n{xref}\n%%EOF\n".encode())
+    return out.getvalue()
+
+
+_W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+
+
+def build_docx(
+    body_xml: str,
+    *,
+    styles_xml: str = "",
+    comments_xml: str = "",
+    core_xml: str = "",
+) -> bytes:
+    """A .docx with `body_xml` as the children of <w:body>."""
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as archive:
+        archive.writestr(
+            "[Content_Types].xml",
+            '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/'
+            'content-types"><Default Extension="xml" ContentType="application/xml"/></Types>',
+        )
+        archive.writestr(
+            "word/document.xml",
+            f'<?xml version="1.0"?><w:document xmlns:w="{_W_NS}"><w:body>{body_xml}</w:body>'
+            "</w:document>",
+        )
+        if styles_xml:
+            archive.writestr(
+                "word/styles.xml",
+                f'<?xml version="1.0"?><w:styles xmlns:w="{_W_NS}">{styles_xml}</w:styles>',
+            )
+        if comments_xml:
+            archive.writestr(
+                "word/comments.xml",
+                f'<?xml version="1.0"?><w:comments xmlns:w="{_W_NS}">{comments_xml}</w:comments>',
+            )
+        if core_xml:
+            archive.writestr("docProps/core.xml", core_xml)
+    return out.getvalue()
+
+
+def paragraph(text: str, run_properties: str = "", paragraph_properties: str = "") -> str:
+    ppr = f"<w:pPr>{paragraph_properties}</w:pPr>" if paragraph_properties else ""
+    rpr = f"<w:rPr>{run_properties}</w:rPr>" if run_properties else ""
+    return f'<w:p>{ppr}<w:r>{rpr}<w:t xml:space="preserve">{text}</w:t></w:r></w:p>'
