@@ -88,8 +88,8 @@ Needs the `ocr` extra and a Tesseract installation.
 | Key | Default | |
 | --- | --- | --- |
 | `enabled` | `false` | |
-| `languages` | `[]` | Tesseract language codes. Empty means: derive them from `languages`, using whichever of those are installed. |
-| `scope` | `"suspicious"` | `suspicious` checks only text that already looks like an instruction. `all` looks for every line of visible text on the rendered page and reports the ones that are not there; it reads every page, so it is much slower, and it compares words in Latin script only. |
+| `languages` | `[]` | Tesseract language codes. Empty means: derive them from `languages`, using whichever of those are installed. Packs for other scripts than Latin are used on the pages that have that script. |
+| `scope` | `"suspicious"` | `suspicious` checks only text that already looks like an instruction. `all` looks for every line of visible text on the rendered page and reports the ones that are not there; it reads every page, so it is much slower. Words in unaccented Latin letters are compared, and runs of Chinese or Japanese when the language pack is there. |
 | `dpi` | `200` | Resolution of the page images given to Tesseract. |
 
 ### `[intent]`

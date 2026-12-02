@@ -47,6 +47,15 @@ First version.
 - OCR no longer takes text for hidden because Tesseract could not read its
   script. Visible Chinese, Japanese or Russian instructions used to come out
   as hidden ones on a machine with only the English language pack.
+- OCR compares Chinese and Japanese, by pairs of neighbouring characters,
+  when the language pack is installed, and brings in the pack of a script
+  only for the pages that have it.
+- Lines written in ROT13 are decoded and reported as obscured (`text.rot13`).
+- PDF: a negative font size is no longer taken for minute type, nor for text
+  set upside down when the matrix turns it back; the stamps of a signing
+  platform that Spanish town halls use are written that way. An annotation
+  whose rectangle has its corners the wrong way round is no longer taken to
+  be off the page. Both came up in the first tender documents scanned.
 - Benchmark tooling: polite fetchers for arXiv (the site or arXiv's public
   bucket, which keeps every version), for lists of addresses and for public
   prompt sets; a generator of synthetic PDFs (eleven hiding techniques in ten

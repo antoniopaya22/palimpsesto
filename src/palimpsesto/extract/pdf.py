@@ -214,6 +214,12 @@ def _new_object(tp: Any, index: int, handle: Any) -> _TextObject:
     # The font size pdfium reports is the operand of Tf; what ends up on the
     # page is that times the vertical scale of the text matrix.
     size = raw.FPDFText_GetFontSize(tp, index)
+    angle = raw.FPDFText_GetCharAngle(tp, index)
+    if size < 0:
+        # A negative size turns the glyphs round. Some producers set every
+        # stamp that way, in a matrix that turns them back upright.
+        size = -size
+        angle = (angle + math.pi) % (2 * math.pi)
     matrix = raw.FS_MATRIX()
     if raw.FPDFText_GetMatrix(tp, index, matrix):
         size *= math.hypot(matrix.c, matrix.d)
@@ -224,7 +230,7 @@ def _new_object(tp: Any, index: int, handle: Any) -> _TextObject:
         fill=fill,
         stroke=stroke,
         size=size,
-        angle=raw.FPDFText_GetCharAngle(tp, index),
+        angle=angle,
         replaced=_has_actual_text(handle),
     )
 
@@ -666,7 +672,13 @@ def _annotations(page: pdfium.PdfPage, number: int) -> list[Segment]:
             rect = raw.FS_RECTF()
             box = None
             if raw.FPDFAnnot_GetRect(annot, rect):
-                box = (rect.left, rect.bottom, rect.right, rect.top)
+                # Not every producer writes the corners in the order the format asks for.
+                box = (
+                    min(rect.left, rect.right),
+                    min(rect.bottom, rect.top),
+                    max(rect.left, rect.right),
+                    max(rect.bottom, rect.top),
+                )
             flags = raw.FPDFAnnot_GetFlags(annot)
             if flags & (_ANNOT_HIDDEN | _ANNOT_NOVIEW | _ANNOT_INVISIBLE):
                 concealment = Concealment(

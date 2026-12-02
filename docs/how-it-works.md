@@ -133,8 +133,10 @@ characters and bidirectional overrides mark the text as obscured.
 So does base64. A run of base64 that decodes to plain sentences is decoded,
 and what it says is scanned as obscured text: it is in plain sight, a person
 does not read it, and a model does. Base64 that decodes to anything else (an
-image, a key, a hash) is left alone. Other encodings, ROT13 among them, are
-not looked at.
+image, a key, a hash) is left alone. A line in ROT13 gives itself away by
+its letters, too few vowels and too many of the five letters vowels turn
+into, and is turned back and scanned the same way. Other ciphers are not
+looked at.
 
 ## Stage two: who the text is for
 
@@ -184,7 +186,8 @@ for in what Tesseract reads, the page turned sideways too before giving up,
 and the lines that are nowhere to be found are reported as hidden text. This
 is what it takes to notice a document that shows one story and tells a text
 extractor another. It reads every page, so it is slow, and it compares words
-in Latin script only.
+in unaccented Latin letters and, with the language pack installed, runs of
+Chinese or Japanese.
 
 ## From segments to findings
 

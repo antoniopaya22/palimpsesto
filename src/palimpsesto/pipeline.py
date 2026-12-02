@@ -30,7 +30,14 @@ from palimpsesto.model import (
     Signal,
     Visibility,
 )
-from palimpsesto.textnorm import decode_base64, inspect_unicode, longest_line, skeleton, tidy
+from palimpsesto.textnorm import (
+    decode_base64,
+    decode_rot13,
+    inspect_unicode,
+    longest_line,
+    skeleton,
+    tidy,
+)
 
 if TYPE_CHECKING:
     from palimpsesto.ocr import DocumentReader
@@ -271,7 +278,7 @@ def unfold(segment: Segment) -> list[Segment]:
     """Split a segment into itself and the texts tucked away inside it.
 
     These are the checks that work the same in every format: characters that
-    carry text without showing it, and text written in base64.
+    carry text without showing it, and text written in base64 or in ROT13.
     """
     report = inspect_unicode(segment.text)
     pieces = [
@@ -292,6 +299,14 @@ def unfold(segment: Segment) -> list[Segment]:
             "written in base64, which a model reads and a person does not",
         )
         pieces.append(Segment(encoded, segment.location, (*segment.concealments, base64)))
+    turned = decode_rot13(report.cleaned)
+    if turned:
+        rot13 = Concealment(
+            "text.rot13",
+            Visibility.OBSCURED,
+            "written in ROT13, which a model can undo and a person will not",
+        )
+        pieces.append(Segment(turned, segment.location, (*segment.concealments, rot13)))
     return pieces
 
 

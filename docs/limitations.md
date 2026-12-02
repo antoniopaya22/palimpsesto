@@ -44,11 +44,15 @@ not found, and it reports the LaTeX source that accessibility packages attach
 to equations, which is indeed not what the page shows. The third technique
 needs something that looks at images, and is not implemented.
 
-OCR only has an opinion about words it could have read. Latin script always;
-Cyrillic, Greek, Korean, Arabic and Hebrew when the Tesseract language pack is
-installed; Chinese and Japanese never, because they are written without spaces
-and OCR cuts them into pieces of its own. Text in a script OCR cannot read is
-left as the other checks found it.
+OCR only has an opinion about text it could have read. Latin script always;
+Cyrillic, Greek, Korean, Arabic, Hebrew, Chinese and Japanese when the
+Tesseract language pack is installed, and then only on pages whose text has a
+few letters of that script, since every extra pack slows Tesseract down.
+Chinese and Japanese are written without spaces and OCR cuts them into pieces
+of its own, so there pairs of neighbouring characters are compared in place
+of words; a pair is weak evidence, and text with fewer than four of them is
+not judged. Japanese set vertically is not read at all. Text in a script OCR
+cannot read is left as the other checks found it.
 
 ## What PDFium does not return
 
@@ -138,7 +142,7 @@ text unless told otherwise.
 
 Disguises are read through as far as they are known: letters replaced by
 look-alikes or by digits, zero-width characters inside words, letters spaced
-out, base64. ROT13 and other ciphers are not, and neither is base64 broken
+out, base64, ROT13. Other ciphers are not, and neither is base64 broken
 across lines or objects.
 
 The Chinese and Japanese lexicons have not been reviewed by native speakers.

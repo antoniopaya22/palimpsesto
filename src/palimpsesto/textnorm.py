@@ -210,6 +210,32 @@ def decode_base64(text: str) -> str:
     return "\n".join(found)
 
 
+# ROT13 swaps the five vowels with n, r, v, b and h. Ordinary prose in any of
+# our Latin-script languages is over a third vowels and under a quarter those
+# five; a line where it is the other way round reads as words once turned.
+_ROT13_MIN_LETTERS = 24
+_ROT13_MAX_VOWELS = 0.27
+_ROT13_MIN_TURNED = 0.30
+_ROT13 = str.maketrans(
+    "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ",
+    "nopqrstuvwxyzabcdefghijklmNOPQRSTUVWXYZABCDEFGHIJKLM",
+)
+
+
+def decode_rot13(text: str) -> str:
+    """The lines of `text` that look written in ROT13, decoded, or ""."""
+    found: list[str] = []
+    for line in text.splitlines():
+        letters = [ch for ch in line.lower() if "a" <= ch <= "z"]
+        if len(letters) < _ROT13_MIN_LETTERS or line.count(" ") < 2:
+            continue
+        vowels = sum(ch in "aeiou" for ch in letters) / len(letters)
+        turned = sum(ch in "nrvbh" for ch in letters) / len(letters)
+        if vowels <= _ROT13_MAX_VOWELS and turned >= _ROT13_MIN_TURNED:
+            found.append(line.translate(_ROT13))
+    return "\n".join(found)
+
+
 def unleet(skel: str) -> str | None:
     """Read digits as the letters they imitate, if a skeleton is written that way.
 

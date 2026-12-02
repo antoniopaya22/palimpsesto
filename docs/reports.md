@@ -144,6 +144,7 @@ The technique names are stable identifiers. The prefix is the format.
 | `unicode.tag-characters` | hidden | Text written in Unicode tag characters. |
 | `unicode.zero-width`, `unicode.bidi-override` | obscured | |
 | `text.base64` | obscured | Sentences written in base64, decoded for the report. |
+| `text.rot13` | obscured | Lines written in ROT13, decoded for the report. |
 
 ## SARIF
 
