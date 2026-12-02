@@ -435,6 +435,23 @@ def test_printers_slug_line_beyond_the_trim_is_not_reported(scanner: Scanner) ->
     assert kinds(report) == ["hidden-text"]
 
 
+def test_letters_stacked_one_to_a_line_are_read_as_the_line_they_spell(scanner: Scanner) -> None:
+    # A message set a glyph at a time down the edge of the page and off it. An
+    # extractor returns a column of single letters, with no line to speak of.
+    def column(text: str) -> str:
+        letters = [ch for ch in text if ch != " "]
+        return "".join(show(ch, 4, -2 - 1.2 * i, size=0.8) for i, ch in enumerate(letters))
+
+    report = scanner.scan_bytes(build_pdf(body_stream() + column(PAYLOAD)), "paper.pdf")
+    assert "hidden-instruction" in kinds(report)
+    note = "Registration marks for the print shop and nothing else at all"
+    report = scanner.scan_bytes(build_pdf(body_stream() + column(note)), "paper.pdf")
+    assert set(kinds(report)) == {"hidden-text"}
+    # A handful of stray letters is still what a cropped figure leaves behind.
+    report = scanner.scan_bytes(build_pdf(body_stream() + column("a b c d e f g")), "paper.pdf")
+    assert kinds(report) == []
+
+
 def test_text_outside_crop_box(scanner: Scanner) -> None:
     data = build_pdf(
         body_stream() + show(PAYLOAD, 72, 30),

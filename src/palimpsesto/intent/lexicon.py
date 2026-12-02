@@ -33,6 +33,9 @@ _EXCERPT_MARGIN = 60
 # ction") shows up as an unusual share of one- and two-letter tokens. Running
 # English sits around 0.2.
 _SHATTERED_SHARE = 0.35
+# Text is run together when most of it is in "words" this long.
+_RUN_TOGETHER = 20
+_RUN_TOGETHER_SHARE = 0.6
 # In squeezed patterns a run of "any few words" becomes a run of letters; this
 # is how many letters one word is allowed to stand for.
 _LETTERS_PER_WORD = 12
@@ -311,6 +314,13 @@ def _without_echoes(matches: list[_Match]) -> list[_Match]:
 
 def _is_shattered(skel: str) -> bool:
     tokens = skel.split()
+    # Words run together are the same problem from the other side: letters
+    # set one by one come out with no spaces at all. A language has a long
+    # word here and there; this is text made of little else.
+    letters = sum(len(t) for t in tokens if t.isascii())
+    joined = sum(len(t) for t in tokens if t.isascii() and len(t) >= _RUN_TOGETHER)
+    if joined and joined >= _RUN_TOGETHER_SHARE * letters:
+        return True
     if len(tokens) < 8:
         return False
     return sum(1 for token in tokens if len(token) <= 2) / len(tokens) >= _SHATTERED_SHARE

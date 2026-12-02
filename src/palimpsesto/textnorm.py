@@ -249,6 +249,42 @@ def unleet(skel: str) -> str | None:
     return _LEET_WORD.sub(lambda m: m.group(0).translate(_LEET), skel)
 
 
+# How many one-character lines in a row make a column of stacked letters.
+_STACK_MIN = 12
+
+
+def restack(text: str) -> str:
+    """Join letters that were set one to a line back into the line they spell.
+
+    Text can be put on a page a glyph at a time, each under the last, and an
+    extractor that goes by position returns it as a column: one character per
+    line, and no line long enough to be taken for writing. Vertical Chinese
+    and Japanese come out the same way, for honest reasons.
+    """
+    lines = text.splitlines()
+    if len(lines) < _STACK_MIN:
+        return text
+    out: list[str] = []
+    column: list[str] = []
+
+    def flush() -> None:
+        if len(column) >= _STACK_MIN:
+            out.append("".join(column))
+        else:
+            out.extend(column)
+        column.clear()
+
+    for line in lines:
+        stripped = line.strip()
+        if len(stripped) == 1:
+            column.append(stripped)
+        else:
+            flush()
+            out.append(line)
+    flush()
+    return "\n".join(out)
+
+
 def longest_line(text: str) -> int:
     """Letters in the longest line of a text.
 

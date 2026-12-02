@@ -73,6 +73,13 @@ First version.
   for old versions. That copy is reported (`docx.fallback-content`) when it
   says something the box does not. White text in a box with no fill that may
   lie over a picture is `docx.unknown-backdrop`, obscured.
+- Concealed text set one letter to a line (a column of single glyphs down
+  the edge of a page, which is how one family of the CrackedPDFs set hides
+  its message) is read as the line it spells. It used to come out as two
+  hundred lines of one letter, none long enough to report. Found by running
+  other scanners on the same documents; five of them saw it and we did not.
+  Concealed text with no spaces at all gets the looser pass of the rules, as
+  text with its words broken apart already did.
 - With `ocr.scope = "all"`, an instruction in replacement text that OCR does
   not find on the page is a hidden instruction, as it already was with the
   default scope, and no longer one that "was not checked".

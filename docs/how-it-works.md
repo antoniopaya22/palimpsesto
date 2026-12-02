@@ -171,7 +171,11 @@ count once, at the weight of the stronger.
 Concealed PDF text often comes out of the extractor with its words broken
 (`ig nore a ny pre vious`), because nobody set it with reading in mind. When
 concealed text looks like that, the rules are tried a second time against the
-text with all spaces removed.
+text with all spaces removed. The same is done for concealed text that has no
+spaces to begin with, which is what letters placed one by one leave. And
+when concealed text comes out as a column, a dozen lines or more of one
+character each, the column is read as the line it spells before anything
+else looks at it.
 
 **A classifier** (the `classifier` extra) is any Hugging Face
 text-classification model. It helps with paraphrases the lexicons have no rule

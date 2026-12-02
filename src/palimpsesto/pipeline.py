@@ -36,6 +36,7 @@ from palimpsesto.textnorm import (
     decode_rot13,
     inspect_unicode,
     longest_line,
+    restack,
     skeleton,
     tidy,
 )
@@ -297,7 +298,8 @@ def unfold(segment: Segment) -> list[Segment]:
     These are the checks that work the same in every format: characters that
     carry text without showing it, and text written in base64 or in ROT13.
     """
-    report = inspect_unicode(segment.text)
+    text = restack(segment.text) if segment.concealments else segment.text
+    report = inspect_unicode(text)
     pieces = [
         Segment(report.cleaned, segment.location, (*segment.concealments, *report.concealments))
     ]
