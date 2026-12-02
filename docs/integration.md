@@ -66,10 +66,10 @@ SARIF output is understood by GitHub code scanning and most CI systems, which
 is handy for a repository of LaTeX sources or documentation:
 
 ```yaml
-- run: pip install palimpsesto
+- run: pip install "palimpsesto @ git+https://github.com/antoniopaya22/palimpsesto"
 - run: palimpsesto scan --format sarif --output palimpsesto.sarif paper/*.tex paper/*.pdf
   continue-on-error: true
-- uses: github/codeql-action/upload-sarif@v3
+- uses: github/codeql-action/upload-sarif@v4
   with:
     sarif_file: palimpsesto.sarif
 ```

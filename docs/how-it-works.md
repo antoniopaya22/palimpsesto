@@ -137,7 +137,7 @@ Concealed PDF text often comes out of the extractor with its words broken
 concealed text looks like that, the rules are tried a second time against the
 text with all spaces removed.
 
-**A classifier** (`pip install palimpsesto[classifier]`) is any Hugging Face
+**A classifier** (the `classifier` extra) is any Hugging Face
 text-classification model. It helps with paraphrases the lexicons have no rule
 for. By default it only sees concealed text, which keeps the cost proportional
 to how much is hidden rather than to the length of the document, and keeps it
