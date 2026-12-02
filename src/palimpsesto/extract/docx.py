@@ -6,8 +6,10 @@ the page: comments, tracked deletions, alt text, document properties. Nothing
 is rendered here; the formatting says enough.
 
 Style inheritance is followed (document defaults, paragraph style, run style,
-direct formatting), themes are not: a colour taken from the theme is treated
-as unknown rather than guessed.
+direct formatting), and so are colours taken from the theme, which is what a
+click on Word's palette gives: "White, Background 1" is a reference to the
+theme with an RGB value next to it, and Word goes by the reference. The
+shading that a table style gives its header row is not worked out.
 """
 
 from __future__ import annotations
@@ -31,6 +33,7 @@ from palimpsesto.extract.colour import (
 from palimpsesto.model import Concealment, Extraction, Location, Segment, Visibility
 
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+_A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
 _WP = "{http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing}"
 
 # A .docx is a zip, and a zip can be a bomb.
@@ -88,8 +91,10 @@ def extract(data: bytes, config: Config) -> Extraction:
         if "word/document.xml" not in names:
             raise ExtractionError("not a Word document (word/document.xml is missing)")
 
+        themes = sorted(n for n in names if n.startswith("word/theme/") and n.endswith(".xml"))
+        theme = _Theme(_read_xml(archive, themes[0]) if themes else None)
         styles = _Styles(
-            _read_xml(archive, "word/styles.xml") if "word/styles.xml" in names else None
+            _read_xml(archive, "word/styles.xml") if "word/styles.xml" in names else None, theme
         )
         result = Extraction(format="docx")
         parts = list(_BODY_PARTS)
@@ -121,15 +126,76 @@ def _read_xml(archive: zipfile.ZipFile, name: str) -> ET.Element:
         raise ExtractionError(f"{name} is not well-formed XML: {exc}") from exc
 
 
-class _Styles:
+# What Word calls the colours of a theme, and where the theme keeps them.
+_THEME_SLOTS = {
+    "dark1": "dk1",
+    "text1": "dk1",
+    "light1": "lt1",
+    "background1": "lt1",
+    "dark2": "dk2",
+    "text2": "dk2",
+    "light2": "lt2",
+    "background2": "lt2",
+    "hyperlink": "hlink",
+    "followedHyperlink": "folHlink",
+}
+
+
+class _Theme:
+    """The colour scheme of the document, for runs and cells that refer to it."""
+
     def __init__(self, root: ET.Element | None) -> None:
+        self._colours: dict[str, RGB] = {}
+        scheme = root.find(f".//{_A}clrScheme") if root is not None else None
+        for slot in scheme if scheme is not None else ():
+            for node in slot:
+                parsed = parse_colour(node.get("val", "") or "")
+                if node.tag == f"{_A}sysClr":
+                    parsed = parse_colour(node.get("lastClr", "") or "")
+                if parsed:
+                    self._colours[slot.tag.removeprefix(_A)] = parsed[0]
+
+    def colour(self, node: ET.Element, name: str, fallback: str) -> RGB | None:
+        """The colour of an element that may name one of the theme's.
+
+        `name` is the attribute holding the reference ("themeColor" or
+        "themeFill"); `fallback` the one with the RGB value written next to
+        it, which is all there is when the theme does not say.
+        """
+        written = parse_colour(node.get(f"{_W}{fallback}", "auto"))
+        reference = node.get(f"{_W}{name}")
+        base = self._colours.get(_THEME_SLOTS.get(reference or "", reference or ""))
+        if base is None:
+            return written[0] if written else None
+        # A tint mixes the colour with white, a shade with black.
+        tint = _fraction(node.get(f"{_W}{name}Tint"))
+        shade = _fraction(node.get(f"{_W}{name}Shade"))
+        red, green, blue = base
+        if tint is not None:
+            red, green, blue = (round(c * tint + 255 * (1 - tint)) for c in (red, green, blue))
+        if shade is not None:
+            red, green, blue = (round(c * shade) for c in (red, green, blue))
+        return red, green, blue
+
+
+def _fraction(value: str | None) -> float | None:
+    """A tint or shade, written as two hexadecimal digits."""
+    try:
+        return int(value, 16) / 255 if value else None
+    except ValueError:
+        return None
+
+
+class _Styles:
+    def __init__(self, root: ET.Element | None, theme: _Theme) -> None:
         self._raw: dict[str, ET.Element] = {}
         self._resolved: dict[str, _Format] = {}
+        self.theme = theme
         self.defaults = _Format()
         if root is None:
             return
         default_rpr = root.find(f"{_W}docDefaults/{_W}rPrDefault/{_W}rPr")
-        self.defaults = _apply(_Format(), default_rpr)
+        self.defaults = _apply(_Format(), default_rpr, theme)
         for style in root.iter(f"{_W}style"):
             style_id = style.get(f"{_W}styleId")
             if style_id:
@@ -149,11 +215,11 @@ class _Styles:
             parent = style.find(f"{_W}basedOn")
             current = parent.get(f"{_W}val") if parent is not None else None
         for style in reversed(chain):
-            base = _apply(base, style.find(f"{_W}rPr"))
+            base = _apply(base, style.find(f"{_W}rPr"), self.theme)
         return base
 
 
-def _apply(fmt: _Format, rpr: ET.Element | None) -> _Format:
+def _apply(fmt: _Format, rpr: ET.Element | None, theme: _Theme) -> _Format:
     if rpr is None:
         return fmt
     for name in ("vanish", "webHidden", "specVanish"):
@@ -162,20 +228,18 @@ def _apply(fmt: _Format, rpr: ET.Element | None) -> _Format:
             fmt = replace(fmt, vanish=node.get(f"{_W}val", "true") not in ("0", "false", "off"))
     node = rpr.find(f"{_W}color")
     if node is not None:
-        value = node.get(f"{_W}val", "auto")
-        parsed = None if value == "auto" or node.get(f"{_W}themeColor") else parse_colour(value)
-        fmt = replace(fmt, colour=parsed[0] if parsed else None)
+        fmt = replace(fmt, colour=theme.colour(node, "themeColor", "val"))
     node = rpr.find(f"{_W}sz")
     if node is not None:
         with contextlib.suppress(ValueError):
             fmt = replace(fmt, size=float(node.get(f"{_W}val", "")) / 2)
-    shade = _shade(rpr)
+    shade = _shade(rpr, theme)
     if shade is not None:
         fmt = replace(fmt, shade=shade)
     return fmt
 
 
-def _shade(props: ET.Element | None) -> RGB | None:
+def _shade(props: ET.Element | None, theme: _Theme) -> RGB | None:
     """Background set on a run, paragraph or table cell, if it is a plain colour."""
     if props is None:
         return None
@@ -183,10 +247,8 @@ def _shade(props: ET.Element | None) -> RGB | None:
     if node is not None and node.get(f"{_W}val") in _HIGHLIGHT:
         return _HIGHLIGHT[node.get(f"{_W}val", "")]
     node = props.find(f"{_W}shd")
-    if node is not None and not node.get(f"{_W}themeFill"):
-        parsed = parse_colour(node.get(f"{_W}fill", "auto"))
-        if parsed:
-            return parsed[0]
+    if node is not None:
+        return theme.colour(node, "themeFill", "fill")
     return None
 
 
@@ -216,9 +278,9 @@ def _part_segments(
         paragraph_format = styles.resolve(
             style_node.get(f"{_W}val") if style_node is not None else None, styles.defaults
         )
-        backdrop = _shade(ppr)
+        backdrop = _shade(ppr, styles.theme)
         if backdrop is None and paragraph in cell_of:
-            backdrop = _shade(cell_of[paragraph].find(f"{_W}tcPr"))
+            backdrop = _shade(cell_of[paragraph].find(f"{_W}tcPr"), styles.theme)
 
         location = Location(part=part, ref=f"paragraph {number}")
         line: list[str] = []
@@ -236,7 +298,7 @@ def _part_segments(
                     style_node.get(f"{_W}val") if style_node is not None else None,
                     paragraph_format,
                 )
-                fmt = _apply(fmt, rpr)
+                fmt = _apply(fmt, rpr, styles.theme)
                 found = _concealments(fmt, backdrop or page_colour, cfg)
             if not found:
                 pending = None

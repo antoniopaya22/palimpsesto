@@ -162,7 +162,11 @@ see it; so can the editor.
   the author defined to do the same thing under another name is not. Scan the
   compiled PDF as well as the source.
 - **DOCX**: text boxes positioned off the page and objects stacked over text
-  are not checked. Fields, embedded objects and macros are not opened.
+  are not checked. Fields, embedded objects and macros are not opened. The
+  shading a table style gives its header row or its bands is not worked out,
+  only shading set on the cell itself, so white text typed into such a row
+  counts as hidden. A colour scheme remapped in the document settings is not
+  followed either.
 - **PDF**: embedded files and XMP metadata are not read (a warning says when a
   document has attachments). Form fields are not rendered. Pages beyond
   `limits.max_pages` are skipped, with a warning.

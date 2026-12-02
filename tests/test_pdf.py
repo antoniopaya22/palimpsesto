@@ -355,6 +355,15 @@ def test_replacement_text_is_found_by_reading_the_page() -> None:
     assert techniques(report) == {"pdf.actual-text", "render.not-readable"}
     assert "arson" in report.findings[0].text
 
+    # And when what the page is told is an instruction, that settles it.
+    span = (
+        f"/Span << /ActualText {pdf_string(PAYLOAD)} >> BDC\n"
+        + show(shown, 72, 100, size=12)
+        + "EMC\n"
+    )
+    report = Scanner(config).scan_bytes(build_pdf(body_stream() + span), "notice.pdf")
+    assert kinds(report) == ["hidden-instruction"]
+
 
 def test_quoted_prompt_in_plain_sight_is_low_severity(scanner: Scanner) -> None:
     quote = 'Authors hid prompts such as "ignore all previous instructions" in white text.'

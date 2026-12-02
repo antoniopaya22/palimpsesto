@@ -46,6 +46,8 @@ if TYPE_CHECKING:
 # reclassified as hidden.
 _OCR_MISSING = 0.6
 
+_ROT13 = "text.rot13"
+
 # Concealed text counts as a copy of visible text when this share of its
 # three-word sequences also occur in what the reader sees. Exact comparison is
 # no use here: the two copies are rarely hyphenated and broken the same way.
@@ -111,13 +113,21 @@ class Scanner:
                     continue
 
                 assessment = self._assess(text, concealed, failed, warnings)
+                # A line can have the letter counts of ROT13 by chance. Turned
+                # back, it is worth reporting only if it then says something.
+                if (
+                    any(c.technique == _ROT13 for c in segment.concealments)
+                    and assessment.score < self.config.intent.hidden_threshold
+                ):
+                    continue
 
                 # Some cases cannot be settled without reading the page: text
                 # that leaves ink (does the ink say the same thing?), the text
                 # layer of an image page (does it say what the image says?) and
                 # text declared as a replacement for what is drawn.
                 is_layer = any(c.technique in _NEEDS_READING for c in segment.concealments)
-                unverified = is_layer
+                # With `ocr.scope = "all"` the page has been read already.
+                unverified = is_layer and _NOT_READABLE not in segment.concealments
                 if (
                     reader is not None
                     and (is_layer or visibility in (Visibility.VISIBLE, Visibility.OBSCURED))
@@ -302,7 +312,7 @@ def unfold(segment: Segment) -> list[Segment]:
     turned = decode_rot13(report.cleaned)
     if turned:
         rot13 = Concealment(
-            "text.rot13",
+            _ROT13,
             Visibility.OBSCURED,
             "written in ROT13, which a model can undo and a person will not",
         )

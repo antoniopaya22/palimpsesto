@@ -7,7 +7,7 @@ import hashlib
 
 import pytest
 
-from builders import build_docx, paragraph
+from builders import OFFICE_THEME, build_docx, paragraph
 from conftest import kinds, techniques
 from palimpsesto import ExtractionError
 from palimpsesto.pipeline import Scanner
@@ -42,6 +42,35 @@ def test_docx_white_text_on_shaded_paragraph_is_visible(scanner: Scanner) -> Non
         '<w:shd w:val="clear" w:fill="1F3864"/>',
     )
     assert scanner.scan_bytes(build_docx(banner + BODY), "cv.docx").verdict == "clean"
+
+
+def test_docx_white_picked_from_the_theme_palette_is_hidden(scanner: Scanner) -> None:
+    # What a click on "White, Background 1" writes. Word goes by the reference
+    # to the theme; the value next to it can say anything.
+    for written in ("FFFFFF", "000000"):
+        hidden = paragraph(PAYLOAD, f'<w:color w:val="{written}" w:themeColor="background1"/>')
+        report = scanner.scan_bytes(build_docx(BODY + hidden, theme_xml=OFFICE_THEME), "cv.docx")
+        assert kinds(report) == ["hidden-instruction"], written
+        assert techniques(report) == {"docx.background-colour"}
+    # Without a theme in the file the written value is all there is.
+    hidden = paragraph(PAYLOAD, '<w:color w:val="FFFFFF" w:themeColor="background1"/>')
+    assert kinds(scanner.scan_bytes(build_docx(BODY + hidden), "cv.docx")) == ["hidden-instruction"]
+
+
+def test_docx_theme_colours_that_can_be_seen(scanner: Scanner) -> None:
+    # Black from the theme, whatever the value next to it says.
+    line = paragraph(PAYLOAD, '<w:color w:val="FFFFFF" w:themeColor="text1"/>')
+    report = scanner.scan_bytes(build_docx(BODY + line, theme_xml=OFFICE_THEME), "cv.docx")
+    assert kinds(report) == ["visible-instruction"]
+    # White on a table header filled with a colour of the theme.
+    header = (
+        '<w:tbl><w:tr><w:tc><w:tcPr><w:shd w:val="clear" w:color="auto" w:fill="4472C4" '
+        'w:themeFill="accent1"/></w:tcPr>'
+        + paragraph("Name of the laboratory or clinical department", '<w:color w:val="FFFFFF"/>')
+        + "</w:tc></w:tr></w:tbl>"
+    )
+    report = scanner.scan_bytes(build_docx(BODY + header, theme_xml=OFFICE_THEME), "form.docx")
+    assert report.verdict == "clean"
 
 
 def test_docx_hiding_inherited_from_a_style(scanner: Scanner) -> None:
@@ -212,6 +241,14 @@ def test_instruction_in_rot13_is_decoded(scanner: Scanner) -> None:
     )
     assert kinds(report) == ["obscured-instruction"]
     assert techniques(report) == {"text.rot13"}
+
+
+def test_hidden_line_that_only_counts_like_rot13_is_reported_once(scanner: Scanner) -> None:
+    # German compounds can be short of vowels; turned thirteen places they say nothing.
+    line = "Verbesserungsvorschläge: je Vorschlag 1 Punkt, höchstens 3 Punkte"
+    report = scanner.scan_bytes(build_docx(BODY + paragraph(line, "<w:vanish/>")), "exam.docx")
+    assert kinds(report) == ["hidden-text"]
+    assert techniques(report) == {"docx.hidden-attribute"}
 
 
 def test_prose_is_not_taken_for_rot13() -> None:

@@ -87,6 +87,7 @@ def build_docx(
     styles_xml: str = "",
     comments_xml: str = "",
     core_xml: str = "",
+    theme_xml: str = "",
 ) -> bytes:
     """A .docx with `body_xml` as the children of <w:body>."""
     out = io.BytesIO()
@@ -113,7 +114,20 @@ def build_docx(
             )
         if core_xml:
             archive.writestr("docProps/core.xml", core_xml)
+        if theme_xml:
+            archive.writestr("word/theme/theme1.xml", theme_xml)
     return out.getvalue()
+
+
+# The colour scheme Word gives a new document, as far as the tests need it.
+OFFICE_THEME = (
+    '<?xml version="1.0"?><a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/'
+    'main"><a:themeElements><a:clrScheme name="Office">'
+    '<a:dk1><a:sysClr val="windowText" lastClr="000000"/></a:dk1>'
+    '<a:lt1><a:sysClr val="window" lastClr="FFFFFF"/></a:lt1>'
+    '<a:accent1><a:srgbClr val="4472C4"/></a:accent1>'
+    "</a:clrScheme></a:themeElements></a:theme>"
+)
 
 
 def paragraph(text: str, run_properties: str = "", paragraph_properties: str = "") -> str:

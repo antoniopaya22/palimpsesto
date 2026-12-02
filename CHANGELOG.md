@@ -56,6 +56,13 @@ First version.
   platform that Spanish town halls use are written that way. An annotation
   whose rectangle has its corners the wrong way round is no longer taken to
   be off the page. Both came up in the first tender documents scanned.
+- DOCX: colours taken from the theme are resolved. White picked from Word's
+  palette is a reference to the theme, and used to pass for automatic
+  colour, so the commonest way of hiding text in Word went unseen; and
+  white on a table header filled with a theme colour was taken for hidden.
+- With `ocr.scope = "all"`, an instruction in replacement text that OCR does
+  not find on the page is a hidden instruction, as it already was with the
+  default scope, and no longer one that "was not checked".
 - Benchmark tooling: polite fetchers for arXiv (the site or arXiv's public
   bucket, which keeps every version), for lists of addresses and for public
   prompt sets; a generator of synthetic PDFs (eleven hiding techniques in ten
