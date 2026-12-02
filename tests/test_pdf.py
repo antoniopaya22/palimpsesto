@@ -275,6 +275,7 @@ def test_replacement_text_that_is_not_an_instruction_is_left_alone(scanner: Scan
 
 def test_ocr_does_not_judge_scripts_it_cannot_read() -> None:
     pytest.importorskip("PIL")  # the page is handed to OCR as a Pillow image
+
     class English:
         scripts = frozenset({"LATIN"})
         scale = 1.0
