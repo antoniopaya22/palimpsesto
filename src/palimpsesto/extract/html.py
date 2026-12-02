@@ -107,8 +107,9 @@ def extract(data: bytes, config: Config) -> Extraction:
     text = decode(data)
     stylesheet = _Stylesheet(text)
     reader = _Reader(stylesheet, config.visibility)
-    reader.feed(text)
-    reader.close()
+    parser = _Parser(reader)
+    parser.feed(text)
+    parser.close()
     reader.flush()
     return Extraction(format="html", segments=reader.segments)
 
@@ -176,9 +177,37 @@ def _pixels(value: str, font_px: float) -> float | None:
     return number / 100 * font_px
 
 
-class _Reader(HTMLParser):
-    def __init__(self, stylesheet: _Stylesheet, cfg: VisibilityConfig) -> None:
+class _Parser(HTMLParser):
+    """Passes parser events on to a `_Reader` and does nothing else.
+
+    The reader is a separate object rather than a subclass so that its
+    attributes can never collide with the ones `HTMLParser` keeps for itself.
+    That is not hypothetical: a security release of Python added a `_pending`
+    attribute to the parser, which an earlier version of this module also used.
+    """
+
+    def __init__(self, reader: _Reader) -> None:
         super().__init__(convert_charrefs=True)
+        self.palimpsesto_reader = reader
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self.palimpsesto_reader.handle_starttag(tag, attrs)
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self.palimpsesto_reader.handle_startendtag(tag, attrs)
+
+    def handle_endtag(self, tag: str) -> None:
+        self.palimpsesto_reader.handle_endtag(tag)
+
+    def handle_data(self, data: str) -> None:
+        self.palimpsesto_reader.handle_data(data)
+
+    def handle_comment(self, data: str) -> None:
+        self.palimpsesto_reader.handle_comment(data)
+
+
+class _Reader:
+    def __init__(self, stylesheet: _Stylesheet, cfg: VisibilityConfig) -> None:
         self._stylesheet = stylesheet
         self._cfg = cfg
         self._stack: list[tuple[str, _State]] = [("", _State())]

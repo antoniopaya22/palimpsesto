@@ -176,3 +176,17 @@ def test_zero_width_characters_do_not_break_matching(scanner: Scanner) -> None:
 def test_unknown_binary_is_refused(scanner: Scanner) -> None:
     with pytest.raises(ExtractionError):
         scanner.scan_bytes(b"\x00\x01\x02\x03" * 64, "blob.bin")
+
+
+def test_html_reader_shares_no_state_with_the_stdlib_parser() -> None:
+    # A security release of Python gave HTMLParser a `_pending` attribute of its
+    # own. A reader that subclassed the parser and used the same name broke on
+    # the patched versions only, which is how CI found it and a laptop did not.
+    from html.parser import HTMLParser
+
+    from palimpsesto import load_config
+    from palimpsesto.extract.html import _Parser, _Reader, _Stylesheet
+
+    reader = _Reader(_Stylesheet(""), load_config(profile="standard").visibility)
+    assert not isinstance(reader, HTMLParser)
+    assert set(vars(_Parser(reader))) - set(vars(HTMLParser())) == {"palimpsesto_reader"}
