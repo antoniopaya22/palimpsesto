@@ -67,6 +67,8 @@ class Rule:
     squeezed: tuple[re.Pattern[str], ...]
     raw: bool
     examples: tuple[str, ...]
+    #: Ordinary sentences the rule once took for an instruction, and must not.
+    counterexamples: tuple[str, ...] = ()
 
     @property
     def qualified_id(self) -> str:
@@ -135,6 +137,7 @@ def parse_lexicon(text: str, source: str) -> Lexicon:
                 squeezed=tuple(squeezed),
                 raw=is_raw,
                 examples=tuple(entry.get("examples", ())),
+                counterexamples=tuple(entry.get("counterexamples", ())),
             )
         )
     return Lexicon(language, data.get("name", language), tuple(rules), source)

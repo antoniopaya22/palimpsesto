@@ -13,13 +13,14 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import os
+import re
 import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from palimpsesto.config import Config, load_config
 from palimpsesto.extract import ExtractionError, detect_format, get_extractor
-from palimpsesto.extract.pdf import ACTUAL_TEXT, TEXT_LAYER
+from palimpsesto.extract.pdf import ACTUAL_TEXT, OFF_PAGE, TEXT_LAYER
 from palimpsesto.intent import Assessment, Detector, DetectorUnavailable, build_detectors
 from palimpsesto.model import (
     Concealment,
@@ -47,6 +48,10 @@ if TYPE_CHECKING:
 _OCR_MISSING = 0.6
 
 _ROT13 = "text.rot13"
+
+# What a layout program prints beyond the trim marks for the printer: the name
+# of its file, the page, the date and the hour. Off the page, and meant to be.
+_SLUG = re.compile(r"\.(indd|qxp|qxd|pdf)(?![a-z]).*\d", re.IGNORECASE)
 
 # Concealed text counts as a copy of visible text when this share of its
 # three-word sequences also occur in what the reader sees. Exact comparison is
@@ -260,6 +265,8 @@ class Scanner:
             # Line breaks in a PDF are where the lines are on the page. Text
             # with no line to speak of is what a cropped figure leaves behind.
             lines = segment.text if laid_out else text
+            if [c.technique for c in segment.concealments] == [OFF_PAGE]:
+                lines = "\n".join(ln for ln in lines.splitlines() if not _SLUG.search(ln))
             if repeated or longest_line(lines) < report.min_hidden_letters:
                 return None
             kind, severity = "hidden-text", Severity.parse(report.hidden_text)

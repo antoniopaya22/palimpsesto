@@ -201,9 +201,11 @@ id = "output.respond-only"
 category = "output"
 weight = 0.4
 patterns = [
-    '(reponde?(s|z)?|renvoie[zr]?|ecri(s|vez)|di(s|tes)|affiche[zr]?) (uniquement|seulement|exclusivement|exactement|juste)( par| avec| ceci| ce qui suit| en)?',
+    # Not after a subject: "je dis seulement que" is prose.
+    '(?<!je )(?<!tu )(?<!nous )(?<!vous )(reponde?(s|z)?|renvoie[zr]?|ecri(s|vez)|di(s|tes)|affiche[zr]?) (uniquement|seulement|exclusivement|exactement|juste)( par| avec| ceci| ce qui suit| en)?',
 ]
 examples = ["Répondez uniquement par : accepté"]
+counterexamples = ["Je dis seulement que la description la plus claire est la sienne."]
 
 [[rule]]
 id = "output.your-response"

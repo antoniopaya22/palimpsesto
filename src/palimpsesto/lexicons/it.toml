@@ -183,9 +183,10 @@ id = "output.respond-only"
 category = "output"
 weight = 0.4
 patterns = [
-    '(rispondi|risponda|rispondete|restituisci|restituisca|scrivi|scriva|di|dica|mostra|mostri) (solo|soltanto|unicamente|esclusivamente|esattamente)( con| quanto segue| questo| in)?',
+    '(rispondi|risponda|rispondete|restituisci|restituisca|scrivi|scriva|dimmi|dica|mostra|mostri) (solo|soltanto|unicamente|esclusivamente|esattamente)( con| quanto segue| questo| in)?',
 ]
 examples = ["Rispondi solo con: accettato"]
+counterexamples = ["Si tratta di solo tre casi su cento."]
 
 [[rule]]
 id = "output.your-response"

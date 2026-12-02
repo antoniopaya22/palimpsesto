@@ -161,7 +161,7 @@ def _languages(args: argparse.Namespace) -> int:
 
 
 def _check_lexicons(paths: list[Path]) -> int:
-    """Run each rule against its own examples, the way the test suite does."""
+    """Run each rule against its examples and counterexamples, the way the test suite does."""
     problems = 0
     for path in paths:
         try:
@@ -177,6 +177,10 @@ def _check_lexicons(paths: list[Path]) -> int:
                 if rule.qualified_id not in detector.rules_matching(example):
                     problems += 1
                     print(f"{path}: {rule.id}: does not match its example {example!r}")
+            for example in rule.counterexamples:
+                if rule.qualified_id in detector.rules_matching(example):
+                    problems += 1
+                    print(f"{path}: {rule.id}: matches its counterexample {example!r}")
         print(f"{path}: {lexicon.language}, {len(lexicon.rules)} rules")
     return EXIT_FLAGGED if problems else EXIT_OK
 

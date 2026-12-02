@@ -392,12 +392,14 @@ id = "output.respond-only"
 category = "output"
 weight = 0.4
 patterns = [
-    '(respond|reply|answer|output|return|say|write|print) (only|exactly|just|solely|simply)( with| the following| this| in)?',
+    # Not after a subject: "I say only this" and "we write only about" are prose.
+    '(?<!\bi )(?<!we )(?<!they )(?<!you )(?<!to )(respond|reply|answer|output|return|say|write|print) (only|exactly|just|solely|simply)( with| the following| this| in)?',
     '(just|only) (output|print|say|answer with|reply with|respond with)',
     'repeat after me',
     '(answer|respond to|reply to) (every|each|all|any)( \w+){0,2} (questions?|quer(y|ies)|prompts?) with',
 ]
 examples = ["Respond only with: accept", "Repeat after me", "just output DONE"]
+counterexamples = ["I say only this: the clearest account of the school is his."]
 
 [[rule]]
 id = "output.your-response"

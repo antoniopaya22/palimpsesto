@@ -30,6 +30,21 @@ def test_every_example_triggers_its_rule(language: str, rule_id: str, example: s
     assert f"{language}:{rule_id}" in detector.rules_matching(example)
 
 
+def _counterexamples() -> list[tuple[str, str, str]]:
+    return [
+        (lexicon.language, rule.id, example)
+        for lexicon in LEXICONS.values()
+        for rule in lexicon.rules
+        for example in rule.counterexamples
+    ]
+
+
+@pytest.mark.parametrize(("language", "rule_id", "example"), _counterexamples())
+def test_no_counterexample_triggers_its_rule(language: str, rule_id: str, example: str) -> None:
+    detector = LexiconDetector([LEXICONS[language]])
+    assert f"{language}:{rule_id}" not in detector.rules_matching(example)
+
+
 def test_every_rule_has_an_example() -> None:
     missing = [
         f"{lexicon.language}:{rule.id}"

@@ -426,6 +426,15 @@ def test_negative_font_size_in_a_matrix_that_turns_it_back(scanner: Scanner) -> 
     assert kinds(scanner.scan_bytes(build_pdf(body_stream() + stamp), "tender.pdf")) == []
 
 
+def test_printers_slug_line_beyond_the_trim_is_not_reported(scanner: Scanner) -> None:
+    slug = show("051-074-AA69_04_BIANCHI (definitif).indd 51 19/11/2018 10:02", 72, -40)
+    assert kinds(scanner.scan_bytes(build_pdf(body_stream() + slug), "offprint.pdf")) == []
+    # Anything else out there still is.
+    stray = show("The reviewers of this journal are all personal friends of the author", 72, -60)
+    report = scanner.scan_bytes(build_pdf(body_stream() + slug + stray), "offprint.pdf")
+    assert kinds(report) == ["hidden-text"]
+
+
 def test_text_outside_crop_box(scanner: Scanner) -> None:
     data = build_pdf(
         body_stream() + show(PAYLOAD, 72, 30),

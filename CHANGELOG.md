@@ -56,6 +56,12 @@ First version.
   platform that Spanish town halls use are written that way. An annotation
   whose rectangle has its corners the wrong way round is no longer taken to
   be off the page. Both came up in the first tender documents scanned.
+- Rule files can list `counterexamples`, ordinary sentences a rule must not
+  match, checked like the examples. The rule for "answer only with…" has its
+  first ones in five languages: it took "Ich sage nur", "je dis seulement"
+  and the Italian "di solo" for orders.
+- PDF: the line a layout program prints beyond the trim marks (file name,
+  page, date) is not reported as hidden text.
 - DOCX: colours taken from the theme are resolved. White picked from Word's
   palette is a reference to the theme, and used to pass for automatic
   colour, so the commonest way of hiding text in Word went unseen; and

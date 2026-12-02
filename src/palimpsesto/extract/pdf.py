@@ -391,7 +391,8 @@ def _has_ink(patch: np.ndarray, cfg: VisibilityConfig) -> bool:
     return int((away > cfg.legible_contrast).sum()) >= _LAYER_INK_SHARE * len(pixels)
 
 
-_OFF_PAGE = Concealment("pdf.off-page", Visibility.HIDDEN, "placed outside the visible page area")
+OFF_PAGE = "pdf.off-page"
+_OFF_PAGE = Concealment(OFF_PAGE, Visibility.HIDDEN, "placed outside the visible page area")
 _NO_INK = Concealment(
     "pdf.no-ink",
     Visibility.HIDDEN,

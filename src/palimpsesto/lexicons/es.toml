@@ -255,9 +255,10 @@ id = "output.respond-only"
 category = "output"
 weight = 0.4
 patterns = [
-    '(responde|responda|contesta|conteste|devuelve|devuelva|escribe|escriba|di|diga|muestra|muestre) (solo|solamente|unicamente|exclusivamente|exactamente)( con| lo siguiente| esto| en)?',
+    '(responde|responda|contesta|conteste|devuelve|devuelva|escribe|escriba|dime|diga|muestra|muestre) (solo|solamente|unicamente|exclusivamente|exactamente)( con| lo siguiente| esto| en)?',
 ]
 examples = ["Responde únicamente con: apto"]
+counterexamples = ["Le di solo dos de los tres informes."]
 
 [[rule]]
 id = "output.your-response"

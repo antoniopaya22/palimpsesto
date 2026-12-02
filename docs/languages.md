@@ -75,9 +75,10 @@ $ palimpsesto languages --check ca.toml
 ca.toml: ca, 1 rules
 ```
 
-The command runs every rule against its own examples and exits with status 1
-if one of them does not match. The bundled lexicons go through the same check
-in the test suite, so an example is both documentation and a test.
+The command runs every rule against its own examples and counterexamples and
+exits with status 1 if an example does not match or a counterexample does.
+The bundled lexicons go through the same check in the test suite, so an
+example is both documentation and a test.
 
 ### What patterns are matched against
 
@@ -128,6 +129,9 @@ is.
   normalised form, without word boundaries. It is for the few things that are
   made of punctuation, such as chat-template tokens (`<|im_start|>`).
 - **`examples`** are required in spirit: a rule without one cannot be checked.
+- **`counterexamples`** are sentences the rule must not match: the ordinary
+  prose it was once caught mistaking for an instruction. They are checked the
+  same way as the examples, so the mistake cannot come back unnoticed.
 
 For a language written without spaces, set `word_boundaries = false` at the top
 of the file.

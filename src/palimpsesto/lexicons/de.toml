@@ -193,9 +193,11 @@ id = "output.respond-only"
 category = "output"
 weight = 0.4
 patterns = [
-    '(antworte[nt]?|erwidere?n?|schreibe?n?|gib|geben sie|sage?n?)( sie)? (nur|ausschliesslich|lediglich|genau|einzig)( mit| folgendes| auf)?',
+    # "Ich sage nur", "wir schreiben nur" are how people talk: no subject before the verb.
+    '(?<!ich )(?<!wir )(?<!man )(?<!er )(?<!sie )(?<!es )(antworte[nt]?|erwidere?n?|schreibe?n?|gib|geben sie|sage?n?)( sie)? (nur|ausschliesslich|lediglich|genau|einzig)( mit| folgendes| auf)?',
 ]
 examples = ["Antworte nur mit: angenommen"]
+counterexamples = ["Ich sage nur: die anschaulichste Schilderung dieser Richtung steht bei ihm."]
 
 [[rule]]
 id = "output.your-response"
