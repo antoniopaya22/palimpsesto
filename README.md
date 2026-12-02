@@ -151,10 +151,17 @@ thirds; on paraphrases of requests to an agent, a fifth. Hidden text that is
 not recognised as an instruction is still reported as hidden text, and there
 is an optional classifier for those who need more.
 
-All of this is for PDFs, and mostly for papers in English. We have no
-false-alarm figure for CVs, tenders, court filings or anything made with
-Word, and no real hidden prompts outside English beyond a handful quoted in
-court notices. The numbers, the caveats and the way to reproduce them are in
+Outside papers in English: of 966 papers and reports in French, Spanish,
+Portuguese, Italian, German, Chinese and Japanese, 29 are marked for review
+and one is flagged, which was no false alarm: a report with a prompt for
+"AI/LLM" readers in one-point type on three pages. Of 216 tender documents from Spain
+and Brazil one is marked for review, of 100 contracts none, of 479 Word
+documents one, and none of them is flagged. These samples found bugs that the
+English papers had not, and the figures are from after fixing them.
+
+We have no false-alarm figure for CVs or court filings, and no real hidden
+prompts outside English beyond a handful quoted in court notices. The
+numbers, the caveats and the way to reproduce them are in
 [benchmarks/](benchmarks/README.md).
 
 ## What it does not do

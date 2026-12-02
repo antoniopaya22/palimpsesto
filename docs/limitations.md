@@ -100,6 +100,14 @@ have run into so far:
 - Placeholder text of a slide or a drawing ("Image goes here") under the
   picture that replaced it, and the header and footer a browser adds when a
   web page is printed to PDF and then cropped into a figure.
+- Back covers and the cover sheets of repositories placed outside the page,
+  and invisible stamps added to a file when it is downloaded.
+- Keywords set in white under the abstract by the authors, which is hidden
+  text put there on purpose and reported as such.
+- The line a layout program prints beyond the trim marks, with the file name
+  and the date (handled: not reported).
+- In Word, text formatted as hidden by its author, such as the answers of an
+  exercise sheet.
 
 The scanner drops hidden text that repeats what is visible elsewhere, ignores
 fragments with no line of running text in them, and leaves replacement text
@@ -108,8 +116,11 @@ remains is reported as `hidden-text`, correctly: the text is there and it is
 hidden. Of 1,074 papers from arXiv and ICML, 29 came out as `review` for this
 reason, one in 37, and none as `flagged` (see
 [the benchmarks](../benchmarks/README.md)). That is for machine learning
-papers and their neighbours, in English, made with LaTeX. For CVs, tenders,
-court filings and anything made with Word we have no such figure.
+papers and their neighbours, in English, made with LaTeX. Papers and reports
+in six other languages come out the same, 29 of 966; of 216 tender documents
+from Spain and Brazil one did, of 100 contracts none, and of 479 Word
+documents one. Those samples also found bugs, which were fixed before the
+count, so the figures flatter us. For CVs and court filings we have none.
 
 ## Instructions that are not recognised
 
