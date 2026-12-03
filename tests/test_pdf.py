@@ -559,6 +559,13 @@ def test_a_line_that_runs_off_the_page_is_hidden_from_the_edge_on(scanner: Scann
     assert techniques(report) == {"pdf.off-page"}
 
 
+def test_hidden_text_that_also_runs_off_the_page_is_read_in_one_piece(scanner: Scanner) -> None:
+    # White on white from before the edge to beyond it: the sentence is not cut in two.
+    data = build_pdf(body_stream() + show(PAYLOAD, PAGE_WIDTH - 200, 100, extra="1 1 1 rg"))
+    report = scanner.scan_bytes(data, "paper.pdf")
+    assert kinds(report) == ["hidden-instruction"]
+
+
 def test_a_word_cut_by_the_edge_of_the_page_is_not_reported(scanner: Scanner) -> None:
     data = build_pdf(body_stream() + show("Supplementary material", PAGE_WIDTH - 60, 100))
     assert scanner.scan_bytes(data, "paper.pdf").verdict == "clean"

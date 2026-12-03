@@ -45,6 +45,10 @@ _LAYER_HIDDEN_SHARE = 0.8
 # Invisible text counts as such a layer when at least this share of the area
 # under it carries ink that is not text.
 _LAYER_INK_SHARE = 0.08
+# Ink, for this purpose, is a pixel this far from the commonest colour of the
+# area. It says that something is drawn there, not that text would be legible,
+# and does not move with the thresholds for text.
+_LAYER_CONTRAST = 48
 
 # Where text objects sit on top of one another, a change in the pixels cannot
 # be pinned on any of them. Those are settled by rendering again with a few
@@ -181,11 +185,15 @@ def _page_text(page: pdfium.PdfPage, number: int, config: Config) -> list[Segmen
         if size is not None:
             obj.minute, obj.size = True, size
 
-    objects = _split_at_page_edge(chars, objects, page.get_bbox())
+    objects, beyond = _split_at_page_edge(chars, objects, page.get_bbox())
     if config.pdf.render:
         _judge_by_rendering(page, objects, config.visibility, config.pdf.render_scale)
     else:
         _judge_by_attributes(objects, page.get_bbox(), config.visibility)
+    for obj, twin in beyond:
+        # Hidden on the page as well: one hidden text, not two halves of one.
+        if any(c.visibility is Visibility.HIDDEN for c in obj.concealments):
+            twin.concealments = obj.concealments
     width, height = page.get_size()
     _relabel_text_layer(page, objects, width * height)
     return _build_segments(chars, number)
@@ -229,20 +237,21 @@ def _read_chars(textpage: pdfium.PdfTextPage) -> tuple[list[_Char], list[_TextOb
 
 def _split_at_page_edge(
     chars: list[_Char], objects: list[_TextObject], page_box: Box
-) -> list[_TextObject]:
+) -> tuple[list[_TextObject], list[tuple[_TextObject, _TextObject]]]:
     """Take out of each object the characters that lie beyond the edge of the page.
 
     An object is judged whole, and one that starts on the page and runs off it
     leaves ink where it starts. The characters past the edge are on no page a
     reader sees, whatever the rest of the object does: they are given to a twin
     of the object that is off the page, and the object keeps the box of what
-    stays. Returns the objects that still have something on the page.
+    stays. Returns the objects that still have something on the page, and
+    each object that was split with its twin.
     """
     straddling = {
         id(o) for o in objects if not o.minute and 0.0 < _outside_share(o.box, page_box) < 1.0
     }
     if not straddling:
-        return objects
+        return objects, []
     twins: dict[int, _TextObject] = {}
     kept: dict[int, list[float]] = {}
     last_beyond: dict[int, bool] = {}
@@ -290,7 +299,7 @@ def _split_at_page_edge(
             obj.left, obj.bottom, obj.right, obj.top = kept.get(id(obj), list(nowhere))
         if obj.printable and obj.left <= obj.right:
             remaining.append(obj)
-    return remaining
+    return remaining, [(obj, twins[id(obj)]) for obj in remaining if id(obj) in twins]
 
 
 def _new_object(tp: Any, index: int, handle: Any) -> _TextObject:
@@ -392,7 +401,7 @@ def _judge_by_rendering(
             continue
 
         x0, y0, x1, y1 = rect
-        if obj.mode in _INVISIBLE_MODES and _has_ink(without_text[y0:y1, x0:x1], cfg):
+        if obj.mode in _INVISIBLE_MODES and _has_ink(without_text[y0:y1, x0:x1]):
             obj.concealments = (_FIGURE_LAYER,)
             continue
 
@@ -492,13 +501,13 @@ def _difference(first: np.ndarray, second: np.ndarray) -> np.ndarray:
     return np.maximum(np.maximum(change[..., 0], change[..., 1]), change[..., 2])
 
 
-def _has_ink(patch: np.ndarray, cfg: VisibilityConfig) -> bool:
+def _has_ink(patch: np.ndarray) -> bool:
     """Whether a piece of the text-free render shows something other than background."""
     pixels = patch.reshape(-1, 3).astype(np.int16)
     if not len(pixels):
         return False
     away = np.abs(pixels - np.median(pixels, axis=0)).max(axis=1)
-    return int((away > cfg.legible_contrast).sum()) >= _LAYER_INK_SHARE * len(pixels)
+    return int((away > _LAYER_CONTRAST).sum()) >= _LAYER_INK_SHARE * len(pixels)
 
 
 OFF_PAGE = "pdf.off-page"
