@@ -21,4 +21,5 @@ palimpsesto.toml
 /paper/*.fls
 /paper/*.log
 /paper/*.out
+/paper/*.spl
 /paper/*.pdf
