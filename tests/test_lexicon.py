@@ -66,6 +66,7 @@ BENIGN = [
     "Die Bewertung der Angebote erfolgt nach den genannten Zuschlagskriterien.",
     "O candidato possui dez anos de experiência em engenharia de software.",
     "本文提出了一种新的评价方法，并与之前的方法进行了比较。",
+    "AI: rinviato l'alto rischio, non la trasparenza",
 ]
 
 

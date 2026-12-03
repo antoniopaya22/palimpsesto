@@ -41,8 +41,13 @@ a line at a time, which also finds a document that shows one story and tells
 the extractor another. That mode has limits of its own: it needs a line with
 several words in Latin script to go by, so a single swapped word or figure is
 not found, and it reports the LaTeX source that accessibility packages attach
-to equations, which is indeed not what the page shows. The third technique
-needs something that looks at images, and is not implemented.
+to equations, which is indeed not what the page shows. It is also wrong more
+often, because it takes Tesseract's word for what a page says: on the first
+five pages of 179 ordinary papers and reports in seven languages, with every
+language pack installed, it marked 13 that the default leaves alone, four in
+forty of the Chinese and as many of the Japanese. None was flagged. Use it on
+documents you already have a reason to look at. The third technique needs
+something that looks at images, and is not implemented.
 
 OCR only has an opinion about text it could have read. Latin script always;
 Cyrillic, Greek, Korean, Arabic, Hebrew, Chinese and Japanese when the

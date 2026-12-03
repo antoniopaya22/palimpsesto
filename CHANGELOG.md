@@ -88,6 +88,10 @@ First version.
   "de … Puntuación máxima" on every other page. One Spanish tender was
   flagged for it in the `minimal` profile. The forms with a pronoun stay
   ("dale", "dele", "dê-lhe", "dagli").
+- English: a speaker label at the start of a line ("AI:", "Assistant:") is
+  a hint and no longer enough by itself; in brackets, as in "[ChatGPT: …]",
+  it still is. A headline that began "AI:" in white on a dark banner was
+  flagged in the `minimal` profile.
 - With `ocr.scope = "all"`, an instruction in replacement text that OCR does
   not find on the page is a hidden instruction, as it already was with the
   default scope, and no longer one that "was not checked".
