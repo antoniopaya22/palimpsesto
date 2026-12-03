@@ -44,10 +44,13 @@ class VisibilityConfig:
     #: Below this size the text is legible only by zooming in.
     small_font_size: float = 4.0
     #: Smallest difference in any colour channel (0-255) between text and its
-    #: background for the text to count as visible at all.
-    min_contrast: int = 12
-    #: Smallest difference for the text to count as comfortably legible.
-    legible_contrast: int = 48
+    #: background for the text to count as visible at all. On a white page 24
+    #: is a contrast ratio of 1.24 to 1.
+    min_contrast: int = 24
+    #: Smallest difference for the text to count as legible. On a white page
+    #: 107 is a contrast ratio of 3 to 1, the least that WCAG 2.2 accepts for
+    #: large text.
+    legible_contrast: int = 107
 
 
 @dataclass(slots=True)

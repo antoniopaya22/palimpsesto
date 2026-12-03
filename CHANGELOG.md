@@ -15,6 +15,11 @@ First version.
   between those tags that does not decode as that format is read as text.
 - PDF: objects left over when the extra renders run out are switched off
   together in one last render, and the ones that leave no ink are hidden.
+- Defaults: text counts as hidden when it differs from what is behind it by
+  less than 24 of 255 in every colour channel (it was 12), and as obscured
+  below 107 (it was 48), which on a white page is the 3:1 contrast that WCAG
+  2.2 asks of large text. Chosen on a development sample, where it changed no
+  verdict on 395 ordinary PDFs and one on 479 Word files.
 - `report.drop_repeated = false` reports hidden text that is also printed in
   plain sight. `report.obscured_text` reports pale or minute text that does
   not read like an instruction; it is off by default.

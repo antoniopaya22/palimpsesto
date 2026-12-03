@@ -69,8 +69,8 @@ every format that carries the information.
 | --- | --- | --- |
 | `min_font_size` | `1.5` | Points. Below this, text is hidden. |
 | `small_font_size` | `4.0` | Points. Below this, text is obscured. |
-| `min_contrast` | `12` | Smallest difference in any colour channel (0–255) between text and background for the text to count as visible at all. |
-| `legible_contrast` | `48` | Smallest difference for it to count as comfortably legible. |
+| `min_contrast` | `24` | Smallest difference in any colour channel (0–255) between text and background for the text to count as visible at all. On a white page this is a contrast ratio of 1.24:1. |
+| `legible_contrast` | `107` | Smallest difference for it to count as legible. On a white page this is a contrast ratio of 3:1, the least that [WCAG 2.2](https://www.w3.org/TR/WCAG22/#contrast-minimum) accepts for large text. |
 
 ### `[pdf]`
 
