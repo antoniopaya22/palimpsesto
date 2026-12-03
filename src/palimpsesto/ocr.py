@@ -77,6 +77,18 @@ _LINE_WORDS = 4
 _LINE_PAIRS = 8
 _LINE_MISSING = 0.75
 
+# Before text is called unreadable the place where it is gets read again by
+# itself, this many times larger and with this many points of the page around
+# it, as a person would bring it closer. Small print inside a figure is on the
+# page; read with the whole page, Tesseract takes the figure for a picture
+# and passes over it. No render goes beyond the last number of pixels, which
+# is a poster at the ordinary resolution.
+_CLOSER = 3.0
+_CLOSER_MARGIN = 36.0
+_MAX_PIXELS = 60_000_000
+
+Box = tuple[float, float, float, float]
+
 
 class PageReader:
     """OCR for the pages of one PDF, cached per page."""
@@ -135,23 +147,32 @@ class DocumentReader:
 
         self._reader = reader
         self._document = pdfium.PdfDocument(data)
-        self._words: dict[int, set[str]] = {}
-        self._sideways: dict[int, set[str]] = {}
+        self._words: dict[tuple[int, int, Box | None], set[str]] = {}
         self._packs: dict[int, tuple[list[str], frozenset[str]]] = {}
 
     def close(self) -> None:
         self._document.close()
 
-    def missing(self, page: int, text: str) -> float | None:
+    def missing(
+        self, page: int, text: str, where: Box | None = None, enough: float = 1.0
+    ) -> float | None:
         """Share of the words of `text` that OCR does not find on `page` (1-based).
 
         None when there is nothing to go by: no word long enough, or none in
-        a script the installed language packs can read.
+        a script the installed language packs can read. A share of `enough`
+        or more is not taken at the first reading: if the text is known to be
+        `where` on the page, in the units of the page, that place is read
+        again from closer.
         """
         words, pairs = self._wanted(page, text)
         if not words and len(pairs) < _MIN_PAIRS:
             return None
-        return _share_missing(words + pairs, self._page_words(page))
+        wanted = words + pairs
+        seen = self._page_words(page)
+        share = _share_missing(wanted, seen)
+        if share >= enough and where is not None:
+            share = _share_missing(wanted, seen | self._read(page, 0, where))
+        return share
 
     def unreadable(self, page: int, line: str) -> bool:
         """Whether a line of text is absent from what OCR reads on `page` (1-based).
@@ -209,21 +230,40 @@ class DocumentReader:
         return self._packs[page]
 
     def _page_words(self, page: int) -> set[str]:
-        if page not in self._words:
-            self._words[page] = self._read(page, 0)
-        return self._words[page]
+        return self._read(page, 0)
 
     def _sideways_words(self, page: int) -> set[str]:
-        if page not in self._sideways:
-            self._sideways[page] = self._read(page, 90) | self._read(page, 270)
-        return self._sideways[page]
+        return self._read(page, 90) | self._read(page, 270)
 
-    def _read(self, page: int, turned: int) -> set[str]:
+    def _read(self, page: int, turned: int, where: Box | None = None) -> set[str]:
+        key = (page, turned, where)
+        if key not in self._words:
+            self._words[key] = self._recognise(page, turned, where)
+        return self._words[key]
+
+    def _recognise(self, page: int, turned: int, where: Box | None) -> set[str]:
         passes, scripts = self._page_packs(page)
         pdf_page = self._document[page - 1]
         try:
+            left, bottom, right, top = pdf_page.get_bbox()
+            scale = self._reader.scale
+            crop = (0.0, 0.0, 0.0, 0.0)
+            # On a page stored turned, "left" is not left; the place is not looked for.
+            if where is not None and pdf_page.get_rotation() == 0:
+                scale *= _CLOSER
+                crop = (
+                    max(where[0] - _CLOSER_MARGIN - left, 0.0),
+                    max(where[1] - _CLOSER_MARGIN - bottom, 0.0),
+                    max(right - where[2] - _CLOSER_MARGIN, 0.0),
+                    max(top - where[3] - _CLOSER_MARGIN, 0.0),
+                )
+            width = right - left - crop[0] - crop[2]
+            height = top - bottom - crop[1] - crop[3]
+            if width <= 0 or height <= 0:
+                return set()
+            scale = min(scale, (_MAX_PIXELS / (width * height)) ** 0.5)
             image = pdf_page.render(
-                scale=self._reader.scale, rotation=turned, may_draw_forms=False
+                scale=scale, rotation=turned, crop=crop, may_draw_forms=False
             ).to_pil()
         finally:
             pdf_page.close()

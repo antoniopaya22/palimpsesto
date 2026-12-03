@@ -143,7 +143,9 @@ class Scanner:
                 ):
                     matched = " ".join(s.match or "" for s in assessment.signals).strip() or text
                     # None: nothing OCR could have read, and the question stays open.
-                    missing = reader.missing(segment.location.page, matched)
+                    missing = reader.missing(
+                        segment.location.page, matched, segment.location.bbox, _OCR_MISSING
+                    )
                     if missing is not None and missing >= _OCR_MISSING:
                         unverified = False
                         segment = Segment(

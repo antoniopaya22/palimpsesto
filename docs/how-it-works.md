@@ -191,9 +191,11 @@ text off the machine, so it is never on unless you turn it on.
 
 **OCR** is not a detector but a second opinion on visibility. With it enabled,
 text that left ink and looks like an instruction is compared with what
-Tesseract reads from the rendered page. If the words are not there (a font that
-maps the visible letters to different characters, say) the text is reclassified
-as hidden. In the other direction, an instruction in a text layer that OCR
+Tesseract reads from the rendered page. If the words are not there, the place
+where the text sits is read again by itself, three times larger: read with
+the whole page, small print inside a figure is passed over as part of a
+picture. If the words are still not there (a font that maps the visible
+letters to different characters, say) the text is reclassified as hidden. In the other direction, an instruction in a text layer that OCR
 *does* find on the page is simply visible.
 
 With `ocr.scope = "all"` the comparison is not kept for text that looks like

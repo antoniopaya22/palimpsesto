@@ -92,6 +92,11 @@ First version.
   a hint and no longer enough by itself; in brackets, as in "[ChatGPT: …]",
   it still is. A headline that began "AI:" in white on a dark banner was
   flagged in the `minimal` profile.
+- OCR: before text that looks like an instruction is called unreadable, the
+  part of the page it is on is read again, enlarged. A prompt printed at
+  3.9 pt inside a figure of an arXiv paper, the paper's own example, was on
+  the page and Tesseract passed over it with the rest of the figure, so with
+  OCR on the paper was flagged.
 - With `ocr.scope = "all"`, an instruction in replacement text that OCR does
   not find on the page is a hidden instruction, as it already was with the
   default scope, and no longer one that "was not checked".
