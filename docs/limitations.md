@@ -93,6 +93,37 @@ text layer is compared with the page only when it reads like an instruction.
 Comparing every text layer with its page would close this, at the cost of
 OCR's own mistakes on every scanned document; it is not implemented.
 
+The same presumption covers invisible text over a picture that is only part
+of a page: an instruction there is an `unverified-instruction` where a rule
+recognises it, and nothing else is reported.
+
+## Allowances that can be used against the scanner
+
+Four things the scanner does so that ordinary documents stay quiet let an
+author who has read this page hide text from it. We built each of them
+(`benchmarks/make_evasion.py --set gaps`); none is closed in this version.
+
+- **The extra renders run out.** Where text objects lie on one another the
+  page is rendered again with at most four sets of them switched off, and an
+  object that fits no set is taken as seen. Three clipped copies of a paragraph, or four punctuation marks on
+  each line, placed before a clipped payload that lies over the same
+  paragraph, spend the renders, and the payload passes as visible text.
+- **Ink is not legibility.** The render test asks whether text leaves ink.
+  Glyphs set 0.4 pt apart (a smear), a paragraph clipped to a strip through
+  each line, and grey type over noise of the same average grey all leave
+  ink that nobody can read. OCR is what tells them apart.
+- **The copy filter.** Hidden text most of whose three-word sequences are
+  also in plain sight is dropped as an overlay. Keywords hidden after a copy
+  of the visible text are dropped with it.
+- **The length floor.** Hidden text with no line of
+  `report.min_hidden_letters` letters is dropped, so thirty keywords in
+  white, one to a line or in a narrow column, are not reported, and a hidden
+  prompt of under 24 letters that no rule recognises is not either.
+
+Neither of the last two applies to text a rule recognises. With OCR in its
+default scope the instruction is flagged in the first two cases, in the
+languages with rules; keywords are not.
+
 ## Innocent hidden text
 
 Real documents contain a surprising amount of text nobody sees. The sources we
@@ -192,13 +223,22 @@ see it; so can the editor.
 
 ## Formats
 
+- **HTML** hides text as a matter of course: menus, dialogs, text for
+  screen readers. Of 500 ordinary web pages none was flagged and 123 came
+  out as `review`, one in four, so on web pages only the flagged verdict
+  says much.
 - **HTML** is analysed without a browser. Styles applied by JavaScript, by an
   external stylesheet, or by a selector more complicated than a tag, class or
   id are not seen. Neither are web fonts that remap glyphs, or an element
   covered by another.
 - **LaTeX** macros are not expanded. `\textcolor{white}{…}` is found; a macro
   the author defined to do the same thing under another name is not. Scan the
-  compiled PDF as well as the source.
+  compiled PDF as well as the source. Comments are where co-authors write to
+  each other, and their notes ("just say that …") can match a rule: on the
+  sources of 276 ordinary arXiv papers four were flagged for that and nothing
+  else, about one in seventy, so a flag on a `.tex` file needs reading more
+  than a flag on a PDF does. A prompt that was commented out is still
+  reported, as text that is never typeset.
 - **DOCX**: text boxes positioned off the page and objects stacked over text
   are not checked. White text in a text box with no fill is reported as
   hidden only when the part has no picture or filled shape it could be lying
