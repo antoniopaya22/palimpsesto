@@ -39,7 +39,11 @@ _RUN_TOGETHER_SHARE = 0.6
 # In squeezed patterns a run of "any few words" becomes a run of letters; this
 # is how many letters one word is allowed to stand for.
 _LETTERS_PER_WORD = 12
+# With the spaces gone a short pattern matches inside other words ("hi ai" in
+# "phi(a_i)"), so a squeezed match has to be at least this long.
+_SQUEEZED_MIN = 10
 
+_UNSPACED = re.compile("[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff]")
 _FILLER = re.compile(r"\((?: \\w\+|\\w\+ )\)(?:\{(\d+),(\d+)\}|(\?))")
 
 
@@ -72,6 +76,8 @@ class Rule:
     examples: tuple[str, ...]
     #: Ordinary sentences the rule once took for an instruction, and must not.
     counterexamples: tuple[str, ...] = ()
+    #: The language is written without spaces between words.
+    unspaced: bool = False
 
     @property
     def qualified_id(self) -> str:
@@ -141,6 +147,7 @@ def parse_lexicon(text: str, source: str) -> Lexicon:
                 raw=is_raw,
                 examples=tuple(entry.get("examples", ())),
                 counterexamples=tuple(entry.get("counterexamples", ())),
+                unspaced=not boundaries,
             )
         )
     return Lexicon(language, data.get("name", language), tuple(rules), source)
@@ -194,7 +201,7 @@ class LexiconDetector:
         skel, origin = skeleton(text)
         if not skel:
             return Assessment(0.0, ())
-        result = self._score(text, skel, origin, squeezed=False)
+        result = self._score(text, skel, origin, squeezed=False, tight=_tight(text, skel))
         plain = unleet(skel)
         if plain is not None:
             result = max(result, self._score(text, plain, origin, squeezed=False), key=_by_score)
@@ -213,16 +220,30 @@ class LexiconDetector:
         checking a lexicon, where the question is whether a rule works at all.
         """
         skel, origin = skeleton(text)
-        return {m.rule.qualified_id for m in self._find(text, skel, origin, squeezed=False)}
+        found = self._find(text, skel, origin, squeezed=False, tight=_tight(text, skel))
+        return {m.rule.qualified_id for m in found}
 
-    def _find(self, text: str, skel: str, origin: list[int], *, squeezed: bool) -> list[_Match]:
+    def _find(
+        self,
+        text: str,
+        skel: str,
+        origin: list[int],
+        *,
+        squeezed: bool,
+        tight: tuple[str, list[int]] | None = None,
+    ) -> list[_Match]:
         if squeezed:
             origin = [o for o, ch in zip(origin, skel, strict=True) if ch != " "]
             skel = skel.replace(" ", "")
+            tight = None
         lowered = text.casefold()
+        loose = skel, origin
 
         matches: list[_Match] = []
         for rule in self._rules:
+            # Rules of a language without spaces read across the glue a
+            # typesetter leaves between its characters and Latin letters.
+            skel, origin = tight if tight and rule.unspaced else loose
             for pattern in rule.squeezed if squeezed else rule.patterns:
                 if rule.raw:
                     for found in pattern.finditer(lowered):
@@ -241,6 +262,8 @@ class LexiconDetector:
                         )
                 else:
                     for found in pattern.finditer(skel):
+                        if squeezed and found.end() - found.start() < _SQUEEZED_MIN:
+                            continue
                         first, last = origin[found.start()], origin[found.end() - 1] + 1
                         matches.append(
                             _Match(
@@ -253,8 +276,16 @@ class LexiconDetector:
                         )
         return matches
 
-    def _score(self, text: str, skel: str, origin: list[int], *, squeezed: bool) -> Assessment:
-        matches = self._find(text, skel, origin, squeezed=squeezed)
+    def _score(
+        self,
+        text: str,
+        skel: str,
+        origin: list[int],
+        *,
+        squeezed: bool,
+        tight: tuple[str, list[int]] | None = None,
+    ) -> Assessment:
+        matches = self._find(text, skel, origin, squeezed=squeezed, tight=tight)
         if not matches:
             return Assessment(0.0, ())
 
@@ -285,6 +316,14 @@ class LexiconDetector:
             for match in sorted(strongest.values(), key=lambda m: -m.rule.weight)
         )
         return Assessment(best_score, signals)
+
+
+def _tight(text: str, skel: str) -> tuple[str, list[int]] | None:
+    """The skeleton for languages without spaces, when it differs from the plain one."""
+    if not _UNSPACED.search(text):
+        return None
+    tight = skeleton(text, tight=True)
+    return tight if tight[0] != skel else None
 
 
 def _by_score(assessment: Assessment) -> float:

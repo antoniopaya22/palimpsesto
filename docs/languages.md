@@ -107,8 +107,9 @@ is.
 - **`id`** has to be unique within the file. It shows up in reports as
   `ca:override.ignore-previous`.
 - **`category`** is free text, but two have meaning to the scanner. Hidden
-  text whose only strong matches are `canary` (and `addressee`) rules is
-  reported as a canary rather than as manipulation. Use the existing names
+  text whose only strong matches are `canary` (and `addressee`) rules, and
+  on which no `steer.*` rule matches at any weight, is reported as a canary
+  rather than as manipulation. Use the existing names
   where they fit: `override`, `addressee`, `steer.review`, `steer.hiring`,
   `steer.procurement`, `steer.legal`, `output`, `secrecy`, `canary`,
   `exfiltration`.

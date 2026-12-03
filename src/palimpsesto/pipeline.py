@@ -429,7 +429,15 @@ def _union(
 
 
 def _only_canary(signals: tuple[Signal, ...]) -> bool:
-    categories = {s.category for s in signals if s.detector == "lexicon" and s.score >= 0.5}
+    """Whether a prompt asks for a marker and for nothing else.
+
+    "Start your review with" is how a canary is planted and also how a verdict
+    is dictated, so any sign of steering, however weak, makes it an instruction.
+    """
+    lexicon = [s for s in signals if s.detector == "lexicon"]
+    if any((s.category or "").startswith("steer.") for s in lexicon):
+        return False
+    categories = {s.category for s in lexicon if s.score >= 0.5}
     return bool(categories) and categories <= {"canary", "addressee"} and "canary" in categories
 
 

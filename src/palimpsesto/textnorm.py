@@ -147,11 +147,22 @@ def _unspaced(ch: str) -> bool:
     return "\u3040" <= ch <= "\u30ff" or "\u3400" <= ch <= "\u9fff" or "\uf900" <= ch <= "\ufaff"
 
 
-def skeleton(text: str) -> tuple[str, list[int]]:
+def _joins(before: str, after: str, tight: bool) -> bool:
+    """Whether white space between these two characters is layout and not a word break."""
+    if tight:
+        return _unspaced(before) or _unspaced(after)
+    return _unspaced(before) and _unspaced(after)
+
+
+def skeleton(text: str, *, tight: bool = False) -> tuple[str, list[int]]:
     """Reduce a text to the form the lexicon patterns match against.
 
     Returns the skeleton and, for each of its characters, the index of the
     character of `text` it came from, so that a match can be shown in context.
+
+    With `tight`, white space is also dropped where only one of its neighbours
+    is kana or Han: typesetters put a little glue between Japanese and the
+    Latin letters inside it ("AI への指示"), and an extractor returns a space.
     """
     out: list[str] = []
     origin: list[int] = []
@@ -168,7 +179,7 @@ def skeleton(text: str) -> tuple[str, list[int]]:
         for folded in _fold(ch):
             if folded.isalnum() or unicodedata.category(folded) == "Mn":
                 last = len(out) - 1
-                if last in soft and _unspaced(folded) and last and _unspaced(out[last - 1]):
+                if last in soft and last and _joins(out[last - 1], folded, tight):
                     out.pop()
                     origin.pop()
                     wide.discard(last)
