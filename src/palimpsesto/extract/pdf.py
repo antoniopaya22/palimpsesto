@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import ctypes
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import numpy as np
@@ -120,6 +120,7 @@ class _TextObject:
 class _Char:
     code: int
     owner: _TextObject | None  # None for the spaces and line breaks pdfium inserts
+    box: Box | None = None  # of a printable character, in page coordinates
 
 
 @dataclass(slots=True)
@@ -180,6 +181,7 @@ def _page_text(page: pdfium.PdfPage, number: int, config: Config) -> list[Segmen
         if size is not None:
             obj.minute, obj.size = True, size
 
+    objects = _split_at_page_edge(chars, objects, page.get_bbox())
     if config.pdf.render:
         _judge_by_rendering(page, objects, config.visibility, config.pdf.render_scale)
     else:
@@ -209,11 +211,13 @@ def _read_chars(textpage: pdfium.PdfTextPage) -> tuple[list[_Char], list[_TextOb
         obj = by_address.get(address)
         if obj is None:
             obj = by_address[address] = _new_object(tp, i, handle)
-        chars.append(_Char(code, obj))
+        char = _Char(code, obj)
+        chars.append(char)
         if code <= 0x20 or code == 0xA0:
             continue
         obj.printable += 1
         if raw.FPDFText_GetCharBox(tp, i, left, right, bottom, top):
+            char.box = (left.value, bottom.value, right.value, top.value)
             obj.left = min(obj.left, left.value)
             obj.right = max(obj.right, right.value)
             obj.bottom = min(obj.bottom, bottom.value)
@@ -221,6 +225,72 @@ def _read_chars(textpage: pdfium.PdfTextPage) -> tuple[list[_Char], list[_TextOb
 
     objects = [o for o in by_address.values() if o.printable and o.left <= o.right]
     return chars, objects
+
+
+def _split_at_page_edge(
+    chars: list[_Char], objects: list[_TextObject], page_box: Box
+) -> list[_TextObject]:
+    """Take out of each object the characters that lie beyond the edge of the page.
+
+    An object is judged whole, and one that starts on the page and runs off it
+    leaves ink where it starts. The characters past the edge are on no page a
+    reader sees, whatever the rest of the object does: they are given to a twin
+    of the object that is off the page, and the object keeps the box of what
+    stays. Returns the objects that still have something on the page.
+    """
+    straddling = {
+        id(o) for o in objects if not o.minute and 0.0 < _outside_share(o.box, page_box) < 1.0
+    }
+    if not straddling:
+        return objects
+    twins: dict[int, _TextObject] = {}
+    kept: dict[int, list[float]] = {}
+    last_beyond: dict[int, bool] = {}
+    nowhere = (math.inf, math.inf, -math.inf, -math.inf)
+    for char in chars:
+        obj = char.owner
+        if obj is None or id(obj) not in straddling:
+            continue
+        if char.box is None:
+            # A space goes where the character before it went.
+            if last_beyond.get(id(obj)):
+                char.owner = twins[id(obj)]
+            continue
+        left, bottom, right, top = char.box
+        x, y = (left + right) / 2, (bottom + top) / 2
+        beyond = not (page_box[0] <= x <= page_box[2] and page_box[1] <= y <= page_box[3])
+        last_beyond[id(obj)] = beyond
+        if beyond:
+            twin = twins.get(id(obj))
+            if twin is None:
+                twin = twins[id(obj)] = replace(
+                    obj,
+                    left=nowhere[0],
+                    bottom=nowhere[1],
+                    right=nowhere[2],
+                    top=nowhere[3],
+                    printable=0,
+                    concealments=(_OFF_PAGE,),
+                )
+            target, box = twin, [twin.left, twin.bottom, twin.right, twin.top]
+            char.owner = twin
+        else:
+            target, box = None, kept.setdefault(id(obj), list(nowhere))
+        box[0], box[1] = min(box[0], left), min(box[1], bottom)
+        box[2], box[3] = max(box[2], right), max(box[3], top)
+        if target is not None:
+            target.left, target.bottom, target.right, target.top = box
+            target.printable += 1
+
+    remaining = []
+    for obj in objects:
+        twin = twins.get(id(obj))
+        if twin is not None:
+            obj.printable -= twin.printable
+            obj.left, obj.bottom, obj.right, obj.top = kept.get(id(obj), list(nowhere))
+        if obj.printable and obj.left <= obj.right:
+            remaining.append(obj)
+    return remaining
 
 
 def _new_object(tp: Any, index: int, handle: Any) -> _TextObject:

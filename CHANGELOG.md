@@ -13,6 +13,8 @@ First version.
 - PDF: what LaTeXiT stores inside the picture of an equation, the source of
   the equation compressed between its own tags, is not reported; a block
   between those tags that does not decode as that format is read as text.
+- PDF: the characters of a text object that lie beyond the edge of the page
+  are hidden, even when the object starts on the page and leaves ink there.
 - PDF: objects left over when the extra renders run out are switched off
   together in one last render, and the ones that leave no ink are hidden.
 - Defaults: text counts as hidden when it differs from what is behind it by
