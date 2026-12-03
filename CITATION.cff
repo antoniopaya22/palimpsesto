@@ -3,8 +3,9 @@ message: "If you use this software, please cite it as below."
 title: "palimpsesto: a prompt injection detector for documents"
 type: software
 authors:
-  - family-names: Payá
-    given-names: Antonio
+  - family-names: "Payá González"
+    given-names: "Antonio"
+    orcid: "https://orcid.org/0000-0003-3733-3805"
 repository-code: "https://github.com/antoniopaya22/palimpsesto"
 license: Apache-2.0
 version: 0.1.0
