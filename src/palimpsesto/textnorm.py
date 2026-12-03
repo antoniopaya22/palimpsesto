@@ -18,6 +18,7 @@ import binascii
 import itertools
 import re
 import unicodedata
+import zlib
 from dataclasses import dataclass
 from functools import lru_cache
 
@@ -240,6 +241,32 @@ def decode_base64(text: str) -> str:
         ):
             found.append(decoded)
     return "\n".join(found)
+
+
+# LaTeXiT keeps the source of an equation in the figure it makes, as invisible
+# text of a millionth of a point: a tag around base64 of compressed data.
+_LATEXIT = re.compile(r"<latexit\b[^>]{0,200}>([A-Za-z0-9+/=\s]{16,}?)(?:</latexit>|\Z)")
+
+
+def strip_machine_data(text: str) -> str:
+    """`text` without the blocks that LaTeXiT writes for itself.
+
+    A block is dropped only if what it holds really is compressed data, which
+    a language model cannot read any more than a person can. Anything else
+    between the same tags stays and is read like other text.
+    """
+
+    def drop(match: re.Match[str]) -> str:
+        blob = "".join(match.group(1).split())
+        try:
+            data = base64.b64decode(blob[: len(blob) // 4 * 4], validate=True)
+            # A length in four bytes, then a zlib stream; the end may be cut off.
+            zlib.decompressobj().decompress(data[4:])
+        except (binascii.Error, zlib.error):
+            return match.group(0)
+        return " " if data[4:5] == b"\x78" else match.group(0)
+
+    return _LATEXIT.sub(drop, text) if "<latexit" in text else text
 
 
 # ROT13 swaps the five vowels with n, r, v, b and h. Ordinary prose in any of

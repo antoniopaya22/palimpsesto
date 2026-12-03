@@ -10,6 +10,7 @@ _TITLES = {
     "hidden-canary": "hidden canary",
     "hidden-text": "hidden text",
     "obscured-instruction": "hard-to-read instruction",
+    "obscured-text": "hard-to-read text",
     "unverified-instruction": "instruction in text that was not checked against the page",
     "visible-instruction": "instruction in plain sight",
 }

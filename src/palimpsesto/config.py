@@ -128,12 +128,20 @@ class ReportConfig:
     #: Severity of hidden text that does not look like an instruction.
     #: "off" stops reporting it.
     hidden_text: str = "medium"
+    #: Severity of text that is on the page but pale or minute and does not
+    #: look like an instruction. "off", the default, does not report it:
+    #: watermarks and the small print of figures are of this kind.
+    obscured_text: str = "off"
     #: Hidden text needs a line with at least this many letters to be worth a
     #: finding by itself. Less than that is debris: the axis labels of a cropped
     #: figure, stray characters left by a converter. A Chinese, Japanese or
     #: Korean character counts as three letters. Outside PDF, where a line break
     #: says nothing about layout, the whole text counts as one line.
     min_hidden_letters: int = 24
+    #: Hidden text that is also printed in plain sight, as slide overlays and
+    #: draft pages left under the typeset one are, is not reported unless it
+    #: reads like an instruction. Switch off to have it reported.
+    drop_repeated: bool = True
     #: Findings quote at most this many characters of the offending text.
     excerpt_chars: int = 400
 
@@ -308,6 +316,8 @@ def _validate(config: Config) -> None:
         Severity.parse(config.report.review_on)
         if config.report.hidden_text != "off":
             Severity.parse(config.report.hidden_text)
+        if config.report.obscured_text != "off":
+            Severity.parse(config.report.obscured_text)
     except ValueError as exc:
         raise ConfigError(f"[report]: {exc}") from None
     for where, scope, allowed in (

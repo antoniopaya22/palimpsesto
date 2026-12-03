@@ -18,6 +18,7 @@ text, JSON or SARIF.
 | `hidden-instruction` | high | Text the reader cannot see, addressed to a language model and asking for something. |
 | `hidden-canary` | medium | Hidden text that only asks a model to leave a detectable marker. Used by conferences and some authors to catch machine-written reviews. |
 | `hidden-text` | medium (`report.hidden_text`) | Text the reader cannot see, with no recognisable instruction: keyword lists, fabricated claims, a prompt in a wording or language no detector knows, or something innocent. |
+| `obscured-text` | off (`report.obscured_text`) | Text that is on the page but pale or minute, with no recognisable instruction. Not reported unless asked for: watermarks and the small print of figures are of this kind. |
 | `obscured-instruction` | medium | An instruction that is on the page but hard to notice: very small, very pale, upside down. |
 | `unverified-instruction` | medium | An instruction in an invisible text layer over a scan or a drawing, or in replacement text (`/ActualText`). With OCR off, there is no telling whether the page shows the same words. |
 | `visible-instruction` | low | An instruction in plain sight. Usually a quotation in a document about prompt injection. |

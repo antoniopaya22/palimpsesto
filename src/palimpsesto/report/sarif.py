@@ -20,6 +20,7 @@ _RULES = {
     "hidden-canary": "Hidden text asks a language model to leave a marker in its answer.",
     "hidden-text": "The document contains text a reader cannot see.",
     "obscured-instruction": "Hard-to-read text gives instructions to a language model.",
+    "obscured-text": "The document contains text that is pale or too small to read.",
     "unverified-instruction": (
         "A text layer or replacement text, not compared with what the page shows, "
         "gives instructions to a language model."

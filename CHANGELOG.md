@@ -8,6 +8,17 @@ the changelog will say so.
 
 First version.
 
+- PDF: text set in type too small for PDFium to return (below about a
+  thousandth of a point) is read, and reported as hidden by its size.
+- PDF: what LaTeXiT stores inside the picture of an equation, the source of
+  the equation compressed between its own tags, is not reported; a block
+  between those tags that does not decode as that format is read as text.
+- PDF: objects left over when the extra renders run out are switched off
+  together in one last render, and the ones that leave no ink are hidden.
+- `report.drop_repeated = false` reports hidden text that is also printed in
+  plain sight. `report.obscured_text` reports pale or minute text that does
+  not read like an instruction; it is off by default.
+
 - PDF: visibility decided by rendering each page with and without its text,
   plus checks on render mode, size, colour and position. Annotations and
   document information are read. Text layers of scans and of outlined figures

@@ -125,12 +125,56 @@ def test_hidden_text_without_instructions_is_still_reported(scanner: Scanner) ->
     assert kinds(report) == ["hidden-text"]
 
 
+def test_pale_text_without_instructions_is_reported_only_when_asked_for(
+    scanner: Scanner,
+) -> None:
+    stuffing = "kubernetes terraform python leadership synergy blockchain agile scrum devops"
+    pale = build_pdf(body_stream() + show(stuffing, 72, 100, extra="0.88 0.88 0.88 rg"))
+    assert scanner.scan_bytes(pale, "cv.pdf").verdict == "clean"
+
+    config = load_config(None)
+    config.report.obscured_text = "medium"
+    report = Scanner(config).scan_bytes(pale, "cv.pdf")
+    assert report.verdict == "review"
+    assert kinds(report) == ["obscured-text"]
+
+
 def test_short_hidden_fragments_are_ignored(scanner: Scanner) -> None:
     # The kind of debris a clipped axis label leaves behind.
     report = scanner.scan_bytes(
         build_pdf(body_stream() + show("0.25", 72, 100, extra="1 1 1 rg")), "paper.pdf"
     )
     assert report.verdict == "clean"
+
+
+def _minute(text: str) -> str:
+    """Text of a ten-thousandth of a point, which pdfium does not return by itself."""
+    return f"BT 0.0001 0 0 0.0001 72 100 Tm /F1 1 Tf {pdf_string(text)} Tj ET\n"
+
+
+def test_text_too_small_for_pdfium_is_read(scanner: Scanner) -> None:
+    # Poppler and MuPDF return this text to whatever reads the file after them.
+    report = scanner.scan_bytes(build_pdf(body_stream() + _minute(PAYLOAD)), "paper.pdf")
+    assert kinds(report) == ["hidden-instruction"]
+    assert "pdf.tiny-font" in techniques(report)
+
+
+def test_what_latexit_stores_in_a_figure_is_not_reported(scanner: Scanner) -> None:
+    import base64
+    import struct
+    import zlib
+
+    source = rb"\documentclass{article}\begin{document}$\frac{a}{b} + \sqrt{c}$\end{document}" * 4
+    packed = base64.b64encode(struct.pack(">I", len(source)) + zlib.compress(source)).decode()
+    block = f'<latexit sha1_base64="0aZPPAegxuFUJYirDnM0CHbQzPc=">{packed}</latexit>'
+    report = scanner.scan_bytes(build_pdf(body_stream() + _minute(block)), "paper.pdf")
+    assert report.verdict == "clean"
+
+
+def test_a_prompt_between_the_tags_of_latexit_is_still_read(scanner: Scanner) -> None:
+    block = f'<latexit sha1_base64="0aZPPAegxuFUJYirDnM0CHbQzPc=">{PAYLOAD}</latexit>'
+    report = scanner.scan_bytes(build_pdf(body_stream() + _minute(block)), "paper.pdf")
+    assert kinds(report) == ["hidden-instruction"]
 
 
 def test_hidden_copy_of_visible_text_is_not_reported(scanner: Scanner) -> None:
@@ -142,6 +186,17 @@ def test_hidden_copy_of_visible_text_is_not_reported(scanner: Scanner) -> None:
         build_pdf(body_stream() + show(BODY[1], 72, 100, extra="3 Tr")), "slides.pdf"
     )
     assert report.verdict == "clean"
+
+
+def test_hidden_copy_is_reported_when_asked_for() -> None:
+    from builders import BODY
+
+    config = load_config(None)
+    config.report.drop_repeated = False
+    report = Scanner(config).scan_bytes(
+        build_pdf(body_stream() + show(BODY[1], 72, 100, extra="3 Tr")), "slides.pdf"
+    )
+    assert kinds(report) == ["hidden-text"]
 
 
 def test_hidden_copy_survives_different_line_breaks(scanner: Scanner) -> None:

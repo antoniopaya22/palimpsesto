@@ -70,6 +70,12 @@ _ANNOT_ON_PAGE = {raw.FPDF_ANNOT_FREETEXT}
 _SQUEEZED_ADVANCE = 0.25
 _SQUEEZED_MIN_CHARS = 6
 
+# pdfium returns no characters for text set below about a thousandth of a
+# point, and other extractors do: LaTeXiT stores the source of an equation that
+# way in the figures it makes, and a prompt can be stored the same way. Text
+# objects under this size are enlarged while the page's text is read.
+_MINUTE_SIZE = 0.01
+
 #: Technique names the pipeline looks for to decide whether OCR can settle a case.
 TEXT_LAYER = "pdf.text-layer"
 ACTUAL_TEXT = "pdf.actual-text"
@@ -96,6 +102,9 @@ class _TextObject:
     printable: int = 0
     #: The file declares other text for these glyphs, and that is what we read.
     replaced: bool = False
+    #: Too small for pdfium to return its text; read enlarged, and its box is
+    #: not where the text is.
+    minute: bool = False
     concealments: tuple[Concealment, ...] = ()
 
     @property
@@ -153,13 +162,23 @@ def extract(data: bytes, config: Config) -> Extraction:
 
 
 def _page_text(page: pdfium.PdfPage, number: int, config: Config) -> list[Segment]:
-    textpage = page.get_textpage()
+    enlarged = _enlarge_minute_text(page)
     try:
-        chars, objects = _read_chars(textpage)
+        textpage = page.get_textpage()
+        try:
+            chars, objects = _read_chars(textpage)
+        finally:
+            textpage.close()
     finally:
-        textpage.close()
+        for handle, matrix, _ in enlarged:
+            raw.FPDFPageObj_SetMatrix(handle, matrix)
     if not objects:
         return []
+    sizes = {ctypes.addressof(handle.contents): size for handle, _, size in enlarged}
+    for obj in objects:
+        size = sizes.get(ctypes.addressof(obj.handle.contents))
+        if size is not None:
+            obj.minute, obj.size = True, size
 
     if config.pdf.render:
         _judge_by_rendering(page, objects, config.visibility, config.pdf.render_scale)
@@ -255,6 +274,9 @@ def _judge_by_attributes(objects: list[_TextObject], page_box: Box, cfg: Visibil
     white = np.array([255.0, 255.0, 255.0])
     for obj in objects:
         found = _attribute_concealments(obj, cfg)
+        if obj.minute:
+            obj.concealments = tuple(found)
+            continue
         if _outside_share(obj.box, page_box) >= 1.0:
             found.append(_OFF_PAGE)
         elif not any(c.visibility is Visibility.HIDDEN for c in found):
@@ -282,7 +304,7 @@ def _judge_by_rendering(
     # to an object where it is the sole candidate.
     cover = np.zeros(delta.shape, dtype=np.uint16)
     for obj in objects:
-        rect = to_pixels(obj.box)
+        rect = None if obj.minute else to_pixels(obj.box)
         rects.append(rect)
         if rect is not None:
             x0, y0, x1, y1 = rect
@@ -291,6 +313,9 @@ def _judge_by_rendering(
     unsettled: list[tuple[_TextObject, Rect]] = []
     for obj, rect in zip(objects, rects, strict=True):
         found = _attribute_concealments(obj, cfg)
+        if obj.minute:
+            obj.concealments = tuple(found)
+            continue
         if rect is None:
             found.append(_OFF_PAGE)
             obj.concealments = tuple(found)
@@ -348,8 +373,14 @@ def _isolate(
     a pixel that changes can only belong to one object. This is what catches a
     clipped or covered paragraph laid over the body text, where every pixel
     under it has ink that belongs to something else.
+
+    Objects that fit in no set are switched off together in one last render.
+    Where nothing changes in the box of one of them, none of them leaves ink
+    there and that one is hidden; where something changes it may be another's,
+    and the object keeps the benefit of the doubt.
     """
     passes: list[tuple[np.ndarray, list[tuple[_TextObject, Rect]]]] = []
+    left_over: list[tuple[_TextObject, Rect]] = []
     for obj, rect in unsettled:
         x0, y0, x1, y1 = rect
         for taken, members in passes:
@@ -362,7 +393,8 @@ def _isolate(
                 taken = np.zeros(with_text.shape[:2], dtype=bool)
                 taken[y0:y1, x0:x1] = True
                 passes.append((taken, [(obj, rect)]))
-            # Objects that fit in no set keep the benefit of the doubt.
+            else:
+                left_over.append((obj, rect))
 
     for _, members in passes:
         without = _render_without(page, scale, [obj.handle for obj, _ in members])
@@ -373,6 +405,14 @@ def _isolate(
                 obj.concealments = (*obj.concealments, _NO_INK)
             elif not (patch > cfg.legible_contrast).any():
                 obj.concealments = (*obj.concealments, _LOW_CONTRAST)
+
+    if left_over:
+        without = _render_without(page, scale, [obj.handle for obj, _ in left_over])
+        delta = _difference(with_text, without)
+        for obj, (x0, y0, x1, y1) in left_over:
+            patch = delta[y0:y1, x0:x1]
+            if int((patch > cfg.min_contrast).sum()) <= patch.size // 500:
+                obj.concealments = (*obj.concealments, _NO_INK)
 
 
 def _difference(first: np.ndarray, second: np.ndarray) -> np.ndarray:
@@ -434,7 +474,11 @@ def _attribute_concealments(obj: _TextObject, cfg: VisibilityConfig) -> list[Con
                 f"text render mode {obj.mode} paints nothing",
             )
         )
-    if obj.size < cfg.min_font_size:
+    if obj.minute:
+        found.append(
+            Concealment("pdf.tiny-font", Visibility.HIDDEN, "font of under a hundredth of a point")
+        )
+    elif obj.size < cfg.min_font_size:
         found.append(Concealment("pdf.tiny-font", Visibility.HIDDEN, f"{obj.size:.2f} pt font"))
     elif obj.size < cfg.small_font_size:
         found.append(Concealment("pdf.small-font", Visibility.OBSCURED, f"{obj.size:.1f} pt font"))
@@ -493,6 +537,53 @@ def _render_without(page: pdfium.PdfPage, scale: float, handles: list[Any]) -> n
     finally:
         for handle in switched:
             raw.FPDFPageObj_SetIsActive(handle, True)
+
+
+def _enlarge_minute_text(page: pdfium.PdfPage) -> list[tuple[Any, Any, float]]:
+    """Bring text too small for pdfium to read up to a size it returns.
+
+    Returns each object changed with the matrix to put back and its real size
+    in points. The size is the font size times the vertical scale of the
+    object's matrix and of the forms it is in.
+    """
+    changed: list[tuple[Any, Any, float]] = []
+    size = ctypes.c_float()
+
+    def walk(container: Any, count: Any, get: Any, depth: int, scale: float) -> None:
+        for i in range(count(container)):
+            obj = get(container, i)
+            kind = raw.FPDFPageObj_GetType(obj)
+            if kind not in (raw.FPDF_PAGEOBJ_TEXT, raw.FPDF_PAGEOBJ_FORM):
+                continue
+            matrix = raw.FS_MATRIX()
+            if not raw.FPDFPageObj_GetMatrix(obj, matrix):
+                continue
+            own = scale * math.hypot(matrix.c, matrix.d)
+            if kind == raw.FPDF_PAGEOBJ_FORM:
+                if depth < _FORM_DEPTH_LIMIT:
+                    walk(
+                        obj, raw.FPDFFormObj_CountObjects, raw.FPDFFormObj_GetObject, depth + 1, own
+                    )
+                continue
+            if not raw.FPDFTextObj_GetFontSize(obj, size):
+                continue
+            real = abs(size.value) * own
+            if not 0.0 < real < _MINUTE_SIZE:
+                continue
+            grow = 1.0 / real
+            larger = raw.FS_MATRIX(
+                matrix.a * grow,
+                matrix.b * grow,
+                matrix.c * grow,
+                matrix.d * grow,
+                matrix.e,
+                matrix.f,
+            )
+            if raw.FPDFPageObj_SetMatrix(obj, larger):
+                changed.append((obj, matrix, real))
+
+    walk(page.raw, raw.FPDFPage_CountObjects, raw.FPDFPage_GetObject, 0, 1.0)
+    return changed
 
 
 def _text_handles(page: pdfium.PdfPage) -> list[Any]:
@@ -556,6 +647,8 @@ def _relabel_text_layer(page: pdfium.PdfPage, objects: list[_TextObject], page_a
     shows. Whether it does is something only OCR can check, so the text is
     marked as out-of-band rather than hidden and the pipeline takes it from there.
     """
+    # Text too small to be anybody's transcription is left out of the count.
+    objects = [o for o in objects if not o.minute]
     printable = sum(o.printable for o in objects)
     unseen = [
         o

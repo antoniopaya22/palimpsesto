@@ -38,6 +38,7 @@ from palimpsesto.textnorm import (
     longest_line,
     restack,
     skeleton,
+    strip_machine_data,
     tidy,
 )
 
@@ -158,10 +159,12 @@ class Scanner:
                         segment = Segment(segment.text, segment.location)
                         visibility = Visibility.VISIBLE
 
-                if visibility in (Visibility.HIDDEN, Visibility.OUT_OF_BAND):
+                if visibility in (Visibility.HIDDEN, Visibility.OUT_OF_BAND) or (
+                    visibility is Visibility.OBSCURED and self.config.report.obscured_text != "off"
+                ):
                     if visible is None:
                         visible = _VisibleText(segments)
-                    repeated = visible.repeats(text)
+                    repeated = self.config.report.drop_repeated and visible.repeats(text)
                 else:
                     repeated = False
 
@@ -246,9 +249,20 @@ class Scanner:
                 return None
             kind, severity = "visible-instruction", Severity.LOW
         elif visibility is Visibility.OBSCURED:
-            if score < intent.hidden_threshold:
-                return None
-            kind, severity = "obscured-instruction", Severity.MEDIUM
+            if score >= intent.hidden_threshold:
+                kind, severity = "obscured-instruction", Severity.MEDIUM
+            else:
+                # Pale or minute type that says nothing to a model is in most
+                # documents: watermarks, the labels of a figure. It is reported
+                # only on request, and never for text that was merely decoded.
+                if report.obscured_text == "off" or any(
+                    c.technique.startswith("text.") for c in segment.concealments
+                ):
+                    return None
+                lines = segment.text if laid_out else text
+                if repeated or longest_line(lines) < report.min_hidden_letters:
+                    return None
+                kind, severity = "obscured-text", Severity.parse(report.obscured_text)
         elif score >= intent.hidden_threshold:
             if visibility is Visibility.OUT_OF_BAND and repeated:
                 # A title that also sits in the metadata is not being hidden
@@ -301,7 +315,7 @@ def unfold(segment: Segment) -> list[Segment]:
     carry text without showing it, and text written in base64 or in ROT13.
     """
     text = restack(segment.text) if segment.concealments else segment.text
-    report = inspect_unicode(text)
+    report = inspect_unicode(strip_machine_data(text))
     pieces = [
         Segment(report.cleaned, segment.location, (*segment.concealments, *report.concealments))
     ]
@@ -384,7 +398,7 @@ def _shingles(words: list[str]) -> list[tuple[str, ...]]:
 
 
 def _merge_hidden_text(findings: list[Finding], limit: int) -> list[Finding]:
-    """One `hidden-text` finding per page and technique instead of one per fragment.
+    """One finding of text without an instruction per page and technique.
 
     A clipped figure or a covered paragraph comes out of a PDF as a string of
     short pieces. Nobody is helped by forty findings that say the same thing.
@@ -392,11 +406,12 @@ def _merge_hidden_text(findings: list[Finding], limit: int) -> list[Finding]:
     merged: list[Finding] = []
     groups: dict[tuple[object, ...], int] = {}
     for finding in findings:
-        if finding.kind != "hidden-text":
+        if finding.kind not in ("hidden-text", "obscured-text"):
             merged.append(finding)
             continue
         where = finding.location
-        key = (where.part, where.page, where.ref, tuple(c.technique for c in finding.concealments))
+        techniques = tuple(c.technique for c in finding.concealments)
+        key = (finding.kind, where.part, where.page, where.ref, techniques)
         at = groups.get(key)
         if at is None:
             groups[key] = len(merged)

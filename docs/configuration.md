@@ -142,6 +142,8 @@ leave the machine, which for a normal document is nothing.
 | `fail_on` | `"high"` | A document is `flagged` when it has a finding at or above this severity. |
 | `review_on` | `"medium"` | Below this, findings are listed but the verdict stays `clean`. |
 | `hidden_text` | `"medium"` | Severity of hidden text that does not look like an instruction. `"off"` stops reporting it. |
+| `obscured_text` | `"off"` | Severity of text that is on the page but pale or minute and does not look like an instruction. Off by default, because watermarks and the small print of figures are of this kind; set it to `"medium"` to have such text marked for review. The length floor and the copy filter apply to it as to hidden text. |
+| `drop_repeated` | `true` | Hidden text that is also printed in plain sight (slide overlays, a draft page left under the typeset one) is not reported unless it reads like an instruction. `false` reports it. |
 | `min_hidden_letters` | `24` | Hidden text needs a line with at least this many letters to be reported by itself. In a PDF a line is a line on the page; elsewhere the whole text counts as one. A Chinese, Japanese or Korean character counts as three letters. |
 | `excerpt_chars` | `400` | Findings quote at most this much of the text. |
 
