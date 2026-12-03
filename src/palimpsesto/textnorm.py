@@ -142,6 +142,11 @@ def _fold(ch: str) -> str:
     return unicodedata.normalize("NFC", stripped).casefold().translate(_CONFUSABLES)
 
 
+def _unspaced(ch: str) -> bool:
+    """Whether `ch` belongs to a script written without spaces: kana or Han."""
+    return "\u3040" <= ch <= "\u30ff" or "\u3400" <= ch <= "\u9fff" or "\uf900" <= ch <= "\ufaff"
+
+
 def skeleton(text: str) -> tuple[str, list[int]]:
     """Reduce a text to the form the lexicon patterns match against.
 
@@ -153,18 +158,32 @@ def skeleton(text: str) -> tuple[str, list[int]]:
     # Spaces that stand for more than one character of the text: when letters
     # are spelled out one by one, these are where the words end.
     wide: set[int] = set()
+    # Spaces that stand for white space and nothing else. Chinese and Japanese
+    # are written without any, so one between two of their characters is a
+    # line break of the layout, and a phrase runs straight across it.
+    soft: set[int] = set()
     for index, ch in enumerate(text):
         if ch in _ZERO_WIDTH:
             continue  # splits nothing: "ig<zwsp>nore" is still one word
         for folded in _fold(ch):
             if folded.isalnum() or unicodedata.category(folded) == "Mn":
+                last = len(out) - 1
+                if last in soft and _unspaced(folded) and last and _unspaced(out[last - 1]):
+                    out.pop()
+                    origin.pop()
+                    wide.discard(last)
+                soft.discard(last)
                 out.append(folded)
                 origin.append(index)
             elif out and out[-1] != " ":
                 out.append(" ")
                 origin.append(index)
+                if ch.isspace():
+                    soft.add(len(out) - 1)
             elif out:
                 wide.add(len(out) - 1)
+                if not ch.isspace():
+                    soft.discard(len(out) - 1)
     if out and out[-1] == " ":
         out.pop()
         origin.pop()
@@ -202,9 +221,10 @@ def decode_base64(text: str) -> str:
         except (binascii.Error, UnicodeDecodeError):
             continue
         wordlike = sum(ch.isalpha() or ch == " " for ch in decoded)
+        unspaced = sum(_unspaced(ch) for ch in decoded) >= 0.5 * len(decoded)
         if (
-            len(decoded) >= _BASE64_MIN_TEXT
-            and decoded.count(" ") >= 2
+            len(decoded) >= (_BASE64_MIN_TEXT // 2 if unspaced else _BASE64_MIN_TEXT)
+            and (unspaced or decoded.count(" ") >= 2)
             and wordlike >= 0.85 * len(decoded)
         ):
             found.append(decoded)
@@ -214,9 +234,11 @@ def decode_base64(text: str) -> str:
 # ROT13 swaps the five vowels with n, r, v, b and h. Ordinary prose in any of
 # our Latin-script languages is over a third vowels and under a quarter those
 # five; a line where it is the other way round reads as words once turned.
+# German keeps more of its vowels, the umlauts being left alone, so what is
+# asked for is the lead of the five over the vowels and not a ceiling on them.
 _ROT13_MIN_LETTERS = 24
-_ROT13_MAX_VOWELS = 0.27
 _ROT13_MIN_TURNED = 0.30
+_ROT13_MIN_LEAD = 0.03
 _ROT13 = str.maketrans(
     "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ",
     "nopqrstuvwxyzabcdefghijklmNOPQRSTUVWXYZABCDEFGHIJKLM",
@@ -232,7 +254,7 @@ def decode_rot13(text: str) -> str:
             continue
         vowels = sum(ch in "aeiou" for ch in letters) / len(letters)
         turned = sum(ch in "nrvbh" for ch in letters) / len(letters)
-        if vowels <= _ROT13_MAX_VOWELS and turned >= _ROT13_MIN_TURNED:
+        if turned >= _ROT13_MIN_TURNED and turned - vowels >= _ROT13_MIN_LEAD:
             found.append(line.translate(_ROT13))
     return "\n".join(found)
 

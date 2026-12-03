@@ -78,6 +78,14 @@ First version.
   its message) is read as the line it spells. It used to come out as two
   hundred lines of one letter, none long enough to report. Found by running
   other scanners on the same documents; five of them saw it and we did not.
+- Three disguises that got through, found by scripting what an author who
+  had read the documentation would try (`benchmarks/make_evasion.py`). A
+  phrase in Japanese or Chinese is recognised across a line break: the break
+  used to become a space, which those scripts do not write. Base64 is decoded
+  when what it holds is text without spaces; it used to need two spaces to
+  count as text. And ROT13 is told from ordinary text by how far the share
+  of vowels rises on turning the letters back, not by a ceiling on vowels
+  that German stays under.
   Concealed text with no spaces at all gets the looser pass of the rules, as
   text with its words broken apart already did. A column is joined only if
   it reads like writing, several different letters and not in alphabetical
