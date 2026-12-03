@@ -260,7 +260,13 @@ see it; so can the editor.
 "Visible" here means visible in PDFium, which is the renderer in Chrome and
 Edge. Other viewers differ at the margins: in how they treat optional-content
 layers, broken fonts, and some blend modes. Text that PDFium draws and another
-viewer does not, or the reverse, can exist. We have not tried to find it.
+viewer does not, or the reverse, exists. Scanned with Ghostscript's renders
+in place of PDFium's (`benchmarks/run_renderers.py`), 394 ordinary documents
+kept their verdict, and 22 of 661 documents made to test hiding changed it:
+Ghostscript paints a layer that is switched off, which PDFium, Poppler and
+MuPDF leave out, and after text used as a clipping path it clips away lines
+that PDFium paints. If your readers use another engine, run that comparison;
+a document on which two engines disagree deserves a look for that alone.
 
 ## Upside-down and mirrored text
 
@@ -295,6 +301,8 @@ text that is not an instruction is reported only when it is hidden: keywords
 in black at 2 pt, or at 10 pt in a grey 16 away from white, are not
 reported. A person who looks for them can read both; a person who does not
 will not notice either. `small_font_size`, `legible_contrast` and
-`min_contrast` move the line, and every move marks more of the captions,
-footnotes and watermarks of ordinary documents. `benchmarks/README.md` has
-the grid of sizes and shades.
+`min_contrast` move the line. Moved one at a time on 395 ordinary
+documents, the two contrast settings changed no verdict and
+`small_font_size = 8` marked three more; `benchmarks/README.md` has that
+table and the grid of sizes and shades. If pale or small instructions are
+your worry, stricter values are cheap to try on your own documents.
