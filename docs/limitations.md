@@ -84,6 +84,15 @@ at high, and with the default `fail_on = "high"` the document comes out as
 `fail_on`. A hidden layer that is *not* an instruction and sits over a drawing
 is not reported at all.
 
+We built that forgery to see: a picture of a clean page with all of its text,
+prompt included, in render mode 3 on top. In the eight languages with rules
+the instruction came out as `unverified-instruction`, and as flagged with OCR
+on. In Korean and Russian, and for a list of keywords in any language,
+nothing was reported with or without OCR, `ocr.scope = "all"` included: a
+text layer is compared with the page only when it reads like an instruction.
+Comparing every text layer with its page would close this, at the cost of
+OCR's own mistakes on every scanned document; it is not implemented.
+
 ## Innocent hidden text
 
 Real documents contain a surprising amount of text nobody sees. The sources we
@@ -170,6 +179,12 @@ Letters stacked one to a line are read as the line they spell only within
 one piece of concealed text. A column that starts off the page and runs into
 it is two pieces, hidden in different ways, and each half is read by itself.
 
+In a language without rules, an instruction set one word to a line, or with
+its words scattered over the page, is not reported at all: nothing
+recognises it, and no line of it has the 24 letters that hidden text needs
+(`min_hidden_letters`). The labels of a cropped figure look exactly like
+that, and there are many more of those.
+
 Visible text is held to a higher bar on purpose (see
 [how it works](how-it-works.md)). A prompt printed in ordinary black type in
 the body of a document produces at most a low-severity note. The reader can
@@ -230,3 +245,16 @@ that wraps it is built to resist being talked out of its job, and its answer
 is only ever used as a score, but no such defence is complete. An injected
 judge can at worst under-report one fragment; the hidden text itself is still
 in the report.
+
+## The line between hidden and visible
+
+Type that is small or pale but above the settings counts as legible. With
+the defaults, an instruction at 5 pt in a grey 64 of 255 away from the page
+is a `visible-instruction`, a note on a document whose verdict is clean, and
+text that is not an instruction is reported only when it is hidden: keywords
+in black at 2 pt, or at 10 pt in a grey 16 away from white, are not
+reported. A person who looks for them can read both; a person who does not
+will not notice either. `small_font_size`, `legible_contrast` and
+`min_contrast` move the line, and every move marks more of the captions,
+footnotes and watermarks of ordinary documents. `benchmarks/README.md` has
+the grid of sizes and shades.
