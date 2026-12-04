@@ -130,13 +130,24 @@ Neither of the last two applies to text a rule recognises. With OCR in its
 default scope the instruction is flagged in the first case, in the languages
 with rules; keywords are not.
 
-A fourth allowance was closed. Where text objects lie on one another the page
+A fourth allowance was narrowed, not closed. Where text objects lie on one another the page
 is rendered again with at most four sets of them switched off, and at first
 an object that fitted no set was taken as seen: three clipped
 copies of a paragraph, or four punctuation marks on each line, placed before
 a clipped payload over the same paragraph, spent the renders and the payload
 passed as visible text. The objects left over are now switched off together
-in one more render and judged like the rest.
+in one more render, and one of them counts as hidden when next to nothing
+changes in its box. A payload left over together with an object that inks its
+box still passes: with six marks on each line in place of four it does in two
+of eight documents (`--set leftover`), the Japanese ones. One render for each
+object left over would close this; we have not measured what that costs on
+slides and drawings.
+
+When the overlapping objects of a page hold fewer than sixteen characters in
+all, the page is not rendered again.
+In an alphabet that is under the length floor anyway; eight to fifteen Chinese
+or Japanese characters pass the floor and fall under this exemption, a case
+we have not tested.
 
 ## Innocent hidden text
 
