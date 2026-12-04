@@ -175,9 +175,12 @@ the rest; we flag 80 and report 106. The scanners that report hidden text
 without reading it cannot tell an injected page from the same page with a
 harmless hidden note, and raise their alarm on between a fifth and nearly all
 ordinary papers. The comparison also found a way of hiding text that we were
-missing and five of them were not, since fixed. Of 32 Word, HTML and PDF
-files with text hidden by a toolkit built by others, we report 25 and miss
-seven. A paper takes us about two seconds, started from the command line;
+missing and five of them were not, since fixed. Of 30 Word, HTML and PDF
+files in which a toolkit built by others hides text, we report 23 and miss
+seven, and we report as hidden two HTML files that a browser shows in full.
+Of 48 synthetic résumés of an open benchmark that conceal an instruction we
+report 40, all 32 that hide it on the page among them, and none of its 32
+clean ones. A paper takes us about two seconds, started from the command line;
 the others take from under a second to about a minute.
 
 We have no false-alarm figure for CVs or court filings, and no real hidden
