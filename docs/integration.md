@@ -131,8 +131,8 @@ models:
   the files grid.
 
 For hidden prompts the second shape is the better fit. Rejecting an upload
-outright punishes the two-in-fifty papers that carry harmless hidden text, and
-tells an author who did hide a prompt exactly what was detected. A finding
+outright punishes the three papers in a hundred that carry harmless hidden
+text, and tells an author who did hide a prompt exactly what was detected. A finding
 belongs in front of the editor, next to the file, with the page number and the
 quoted text.
 

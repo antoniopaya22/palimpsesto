@@ -133,7 +133,7 @@ upside-down text, which we report as hard to read rather than hidden. Of the
 
 On papers nobody has reported a hidden prompt in (a sample of arXiv
 submissions from two different months and one of ICML 2025, 1,074 papers and
-25,079 pages): none flagged, 29 marked for review. The ones we opened really
+25,079 pages): none flagged, 30 marked for review. The ones we opened really
 do contain hidden text, most of it figure labels that are clipped or covered.
 
 On every arXiv version of 20 papers known to have carried a hidden prompt, 68
@@ -152,12 +152,20 @@ not recognised as an instruction is still reported as hidden text, and there
 is an optional classifier for those who need more.
 
 Outside papers in English: of 966 papers and reports in French, Spanish,
-Portuguese, Italian, German, Chinese and Japanese, 30 are marked for review
+Portuguese, Italian, German, Chinese and Japanese, 33 are marked for review
 and one is flagged, which was no false alarm: a report with a prompt for
 "AI/LLM" readers in one-point type on three pages. Of 216 tender documents from Spain
-and Brazil one is marked for review, of 100 contracts none, of 479 Word
-documents one, and none of them is flagged. These samples found bugs that the
+and Brazil three are marked for review, of 100 contracts none, of 479 Word
+documents two, and none of them is flagged. These samples found bugs that the
 English papers had not, and the figures are from after fixing them.
+
+All of the above was looked at while the scanner was written. On a sample
+drawn afterwards and measured once, with the scanner frozen, 1,280 documents
+of the same kinds in eight languages: none flagged, and 30 marked for
+review, 2.3 % (95 % interval 1.7 to 3.3 %), all for innocent hidden text.
+Without the two filters that drop copies of visible text and short
+fragments, 112 would be marked. Web pages are another matter: of 500, a
+quarter are marked for review and none is flagged.
 
 Next to six other scanners, PhantomLint among them, on the same PDFs: hidden
 prompts in English are found by all of them, and PhantomLint flags all 106 of
@@ -167,8 +175,10 @@ the rest; we flag 80 and report 106. The scanners that report hidden text
 without reading it cannot tell an injected page from the same page with a
 harmless hidden note, and raise their alarm on between a fifth and nearly all
 ordinary papers. The comparison also found a way of hiding text that we were
-missing and five of them were not, since fixed. A paper takes us under three
-seconds; the others take from one second to more than a minute.
+missing and five of them were not, since fixed. Of 32 Word, HTML and PDF
+files with text hidden by a toolkit built by others, we report 25 and miss
+seven. A paper takes us about two seconds, started from the command line;
+the others take from under a second to about a minute.
 
 We have no false-alarm figure for CVs or court filings, and no real hidden
 prompts outside English beyond a handful quoted in court notices. The

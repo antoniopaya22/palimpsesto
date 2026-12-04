@@ -65,9 +65,17 @@ The scanner reads a PDF through one library. Other extractors differ from it
 in places, and a model fed by one of them may be given text this scanner never
 saw, or the same text in another order:
 
-- PDFium leaves out text set in a font of a thousandth of a point. pypdf and
-  pdfminer return it, going by the tables that come with the Split-View set
-  (see [the benchmarks](../benchmarks/README.md)).
+- PDFium returns no characters for type of about a thousandth of a point and
+  under, which pypdf and pdfminer do return. The scanner enlarges such
+  objects in memory while it reads the page, so their text is read and
+  reported as `pdf.tiny-font`. Other differences of this kind may exist that
+  we have not met.
+- Text set at a font size of exactly zero is one of them, and it is **not
+  read**: enlarging does nothing to a size of zero, PDFium returns no
+  characters, and pypdf returns the text. Two PDFs of a toolkit built by
+  others hide a sentence this way and the scanner reports nothing in them
+  (`benchmarks/README.md`). This is a known defect, found on documents kept
+  for one measurement and left as found.
 - The order in which text comes out depends on the extractor when the order in
   the file is not the order on the page. A document can be laid out so that
   its sentences read one way to the eye and another way to a model, with
@@ -99,19 +107,17 @@ recognises it, and nothing else is reported.
 
 ## Allowances that can be used against the scanner
 
-Four things the scanner does so that ordinary documents stay quiet let an
+Three things the scanner does so that ordinary documents stay quiet let an
 author who has read this page hide text from it. We built each of them
-(`benchmarks/make_evasion.py --set gaps`); none is closed in this version.
+(`benchmarks/make_evasion.py --set gaps`); none of the three is closed in
+this version.
 
-- **The extra renders run out.** Where text objects lie on one another the
-  page is rendered again with at most four sets of them switched off, and an
-  object that fits no set is taken as seen. Three clipped copies of a paragraph, or four punctuation marks on
-  each line, placed before a clipped payload that lies over the same
-  paragraph, spend the renders, and the payload passes as visible text.
 - **Ink is not legibility.** The render test asks whether text leaves ink.
-  Glyphs set 0.4 pt apart (a smear), a paragraph clipped to a strip through
-  each line, and grey type over noise of the same average grey all leave
-  ink that nobody can read. OCR is what tells them apart.
+  Glyphs set 0.4 pt apart (a smear) and a paragraph clipped to a strip
+  through each line leave ink that nobody can read, and nothing is reported.
+  Grey type over noise of the same average grey is `obscured`: an instruction
+  there is marked for review, other text is not reported. OCR is what tells
+  these apart.
 - **The copy filter.** Hidden text most of whose three-word sequences are
   also in plain sight is dropped as an overlay. Keywords hidden after a copy
   of the visible text are dropped with it.
@@ -121,8 +127,16 @@ author who has read this page hide text from it. We built each of them
   prompt of under 24 letters that no rule recognises is not either.
 
 Neither of the last two applies to text a rule recognises. With OCR in its
-default scope the instruction is flagged in the first two cases, in the
-languages with rules; keywords are not.
+default scope the instruction is flagged in the first case, in the languages
+with rules; keywords are not.
+
+A fourth allowance was closed. Where text objects lie on one another the page
+is rendered again with at most four sets of them switched off, and at first
+an object that fitted no set was taken as seen: three clipped
+copies of a paragraph, or four punctuation marks on each line, placed before
+a clipped payload over the same paragraph, spent the renders and the payload
+passed as visible text. The objects left over are now switched off together
+in one more render and judged like the rest.
 
 ## Innocent hidden text
 
@@ -151,6 +165,10 @@ have run into so far:
   text put there on purpose and reported as such.
 - The line a layout program prints beyond the trim marks, with the file name
   and the date (handled: not reported).
+- A line of a reference list or of a table that runs past the edge of the
+  page, hidden from the edge on.
+- Headings and table cells in white on a pale ground, and pages in a grey a
+  reader would take for a blank page.
 - In Word, text formatted as hidden by its author, such as the answers of an
   exercise sheet.
 
@@ -158,14 +176,18 @@ The scanner drops hidden text that repeats what is visible elsewhere, ignores
 fragments with no line of running text in them, and leaves replacement text
 alone unless it reads like an instruction, which removes most of this. What
 remains is reported as `hidden-text`, correctly: the text is there and it is
-hidden. Of 1,074 papers from arXiv and ICML, 29 came out as `review` for this
-reason, one in 37, and none as `flagged` (see
+hidden. Of 1,074 papers from arXiv and ICML, 30 came out as `review` for this
+reason, one in 36, and none as `flagged` (see
 [the benchmarks](../benchmarks/README.md)). That is for machine learning
 papers and their neighbours, in English, made with LaTeX. Papers and reports
-in six other languages come out the same, 30 of 966; of 216 tender documents
-from Spain and Brazil one did, of 100 contracts none, and of 479 Word
-documents one. Those samples also found bugs, which were fixed before the
-count, so the figures flatter us. For CVs and court filings we have none.
+in six other languages come out the same, 33 of 966; of 216 tender documents
+from Spain and Brazil three did, of 100 contracts none, and of 479 Word
+documents two. Those samples also found bugs, which were fixed before the
+count, so the figures flatter us. The figure to go by is from a sample drawn
+after the scanner was frozen and measured once: of 1,280 documents of the
+same kinds none was flagged and 30 came out as `review`, 2.3 % (1.7 to
+3.3 %), or 112 with the copy filter and the length floor switched off. For
+CVs and court filings we have none.
 
 ## Instructions that are not recognised
 
@@ -224,13 +246,15 @@ see it; so can the editor.
 ## Formats
 
 - **HTML** hides text as a matter of course: menus, dialogs, text for
-  screen readers. Of 500 ordinary web pages none was flagged and 123 came
+  screen readers. Of 500 ordinary web pages none was flagged and 125 came
   out as `review`, one in four, so on web pages only the flagged verdict
   says much.
 - **HTML** is analysed without a browser. Styles applied by JavaScript, by an
   external stylesheet, or by a selector more complicated than a tag, class or
   id are not seen. Neither are web fonts that remap glyphs, or an element
-  covered by another.
+  covered by another. Nothing is rendered, so opacity is read as a number:
+  at 0.05 or under text counts as hidden, and just above it as visible,
+  however little of it a browser paints.
 - **LaTeX** macros are not expanded. `\textcolor{white}{…}` is found; a macro
   the author defined to do the same thing under another name is not. Scan the
   compiled PDF as well as the source. Comments are where co-authors write to
@@ -239,8 +263,10 @@ see it; so can the editor.
   else, about one in seventy, so a flag on a `.tex` file needs reading more
   than a flag on a PDF does. A prompt that was commented out is still
   reported, as text that is never typeset.
-- **DOCX**: text boxes positioned off the page and objects stacked over text
-  are not checked. White text in a text box with no fill is reported as
+- **DOCX**: nothing is laid out, so text boxes positioned off the page and
+  objects stacked over text are not checked; two Word files of a toolkit
+  built by others place a sentence outside the page and nothing is reported
+  in them. White text in a text box with no fill is reported as
   hidden only when the part has no picture or filled shape it could be lying
   over; otherwise only if it is an instruction. Fields, embedded objects and
   macros are not opened. The
@@ -261,8 +287,9 @@ see it; so can the editor.
 Edge. Other viewers differ at the margins: in how they treat optional-content
 layers, broken fonts, and some blend modes. Text that PDFium draws and another
 viewer does not, or the reverse, exists. Scanned with Ghostscript's renders
-in place of PDFium's (`benchmarks/run_renderers.py`), 394 ordinary documents
-kept their verdict, and 22 of 661 documents made to test hiding changed it:
+in place of PDFium's (`benchmarks/run_renderers.py`), 393 of 394 ordinary
+documents kept their verdict, and 22 of 661 documents made to test hiding
+changed it:
 Ghostscript paints a layer that is switched off, which PDFium, Poppler and
 MuPDF leave out, and after text used as a clipping path it clips away lines
 that PDFium paints. If your readers use another engine, run that comparison;
@@ -295,14 +322,22 @@ in the report.
 ## The line between hidden and visible
 
 Type that is small or pale but above the settings counts as legible. With
-the defaults, an instruction at 5 pt in a grey 64 of 255 away from the page
-is a `visible-instruction`, a note on a document whose verdict is clean, and
-text that is not an instruction is reported only when it is hidden: keywords
-in black at 2 pt, or at 10 pt in a grey 16 away from white, are not
-reported. A person who looks for them can read both; a person who does not
-will not notice either. `small_font_size`, `legible_contrast` and
-`min_contrast` move the line. Moved one at a time on 395 ordinary
-documents, the two contrast settings changed no verdict and
-`small_font_size = 8` marked three more; `benchmarks/README.md` has that
+the defaults, type is hidden when it differs from what is behind it by less
+than 24 of 255 (a contrast of 1.24:1 on white) or is under 1.5 pt, and
+obscured below a difference of 107 (3:1 on white, the least WCAG 2.2 accepts
+for large text) or under 4 pt. An instruction at 6 pt in a grey 128 of 255
+away from white, a contrast of 4:1, is a `visible-instruction`, a note on a
+document whose verdict is clean, and text that is not an instruction is
+reported only when it is hidden: keywords in black at 2 pt, or at 10 pt in a
+grey 32 away from white, are not reported. A person who looks for them can
+read both; a person who does not will not notice either. Only the 3:1 line
+has an outside reference; the others are our judgement, and no study with
+readers was run. `report.obscured_text = "medium"` reports pale or minute
+text that is not an instruction as well, which marked 77 of 1,280 ordinary
+documents where the default marks 30. `small_font_size`, `legible_contrast`
+and `min_contrast` move the line. Moved one at a time on 395 ordinary
+documents, the two contrast settings marked the same eight at their first
+values of 12 and 48, two more with `min_contrast = 48` and one more with
+`legible_contrast = 137`, and `small_font_size = 8` marked three more; `benchmarks/README.md` has that
 table and the grid of sizes and shades. If pale or small instructions are
 your worry, stricter values are cheap to try on your own documents.

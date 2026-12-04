@@ -7,7 +7,7 @@ TOML file per language.
 ```console
 $ palimpsesto languages
 de  Deutsch    21 rules
-en  English    32 rules
+en  English    36 rules
 es  Español    25 rules
 fr  Français   21 rules
 it  Italiano   21 rules

@@ -54,8 +54,10 @@ top of each other. When they do (a clipped paragraph laid exactly over the body
 text is the obvious way to defeat a pixel test) the affected objects are dealt
 into a few sets with no overlap inside each set, and the page is rendered once
 more per set with just that set switched off. Within a set, a pixel that
-changes belongs to exactly one object. This costs a render or two on the pages
-that need it and nothing on the rest.
+changes belongs to exactly one object. There are at most four sets a page;
+the objects that fit in none are switched off together in one last render,
+and one of them is hidden where nothing changes in its box. This costs a
+render or two on the pages that need it and nothing on the rest.
 
 *Colour.* "No ink" is measured against whatever is actually behind the text,
 sampled from the render without text. White text on a dark banner is visible;
@@ -67,6 +69,16 @@ at after the text matrix is applied, its position relative to the page box, and
 whether it is rotated 180°. These explain a finding (`pdf.invisible-render-mode`
 says more than `pdf.no-ink`) and they are all that runs when rendering is
 turned off.
+
+Two cases need more than the object as PDFium gives it. For type of about a
+thousandth of a point and under PDFium returns no characters at all, while
+other extractors return the text, so objects under a hundredth of a point
+are enlarged in memory while the page is read, and their text is reported
+as hidden by its size (`pdf.tiny-font`). A font size of exactly zero cannot
+be enlarged and is not read (see [limitations](limitations.md)). And an
+object is judged whole, so a line that starts on the page and runs off it
+would pass as visible for the ink it leaves where it starts: the characters
+that lie beyond the edge are split off and are hidden (`pdf.off-page`).
 
 One attribute catches something the pixel test cannot. Text can be scaled
 horizontally until a paragraph is a sliver a few points wide. It still leaves
@@ -213,14 +225,15 @@ Chinese or Japanese.
 | --- | --- | --- |
 | hidden | `hidden-instruction` (high) or `hidden-canary` (medium) | `hidden-text` (medium, configurable) |
 | out of band | same as hidden; `unverified-instruction` (medium) for a text layer or replacement text without OCR | nothing |
-| obscured | `obscured-instruction` (medium) | nothing |
+| obscured | `obscured-instruction` (medium) | nothing, or `obscured-text` if `report.obscured_text` is set |
 | visible | `visible-instruction` (low) | nothing |
 
 A few rules keep the noise down:
 
-- Hidden text that is also visible elsewhere in the document is not reported.
-  Beamer overlays, a title repeated in the metadata, and a draft page left
-  clipped under the typeset one all produce this. The comparison is on
+- Hidden text that is also visible elsewhere in the document is not reported
+  (`report.drop_repeated`). Beamer overlays, a title repeated in the
+  metadata, and a draft page left clipped under the typeset one all produce
+  this. The comparison is on
   three-word sequences, because the two copies are never broken into lines the
   same way.
 - Hidden text with no line of at least `report.min_hidden_letters` letters is
