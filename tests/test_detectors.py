@@ -12,9 +12,10 @@ import pytest
 from builders import body_stream, build_pdf, show
 from conftest import kinds
 from palimpsesto import load_config
-from palimpsesto.intent.base import DetectorUnavailable
+from palimpsesto.intent.base import Assessment, DetectorUnavailable
 from palimpsesto.intent.classifier import _windows
 from palimpsesto.intent.llm import LlmDetector, _parse
+from palimpsesto.model import Signal
 from palimpsesto.pipeline import Scanner
 
 # No lexicon rule matches this; only a model would call it an instruction.
@@ -105,3 +106,58 @@ def test_classifier_windows_overlap() -> None:
     assert windows[-1].split()[-1] == "249"
     assert _windows("short text", 100) == ["short text"]
     assert _windows("", 100) == []
+
+
+class _CriesWolf:
+    """A classifier that calls everything it is shown an attack."""
+
+    name = "classifier"
+
+    def __init__(self) -> None:
+        self.seen: list[str] = []
+
+    def assess(self, text: str, *, concealed: bool = False) -> Assessment:
+        self.seen.append(text)
+        return Assessment(0.97, (Signal(detector=self.name, score=0.97, rule="stub"),))
+
+
+def _with_classifier(scope: str) -> tuple[Scanner, _CriesWolf]:
+    scanner = Scanner(
+        load_config(profile="standard", overrides={"intent": {"classifier": {"scope": scope}}})
+    )
+    stub = _CriesWolf()
+    scanner._detectors["classifier"] = stub
+    return scanner, stub
+
+
+def test_classifier_decides_about_hidden_text_that_would_be_reported() -> None:
+    scanner, stub = _with_classifier("reported")
+    data = build_pdf(body_stream() + show(PARAPHRASE, 72, 100, extra="1 1 1 rg"))
+    report = scanner.scan_bytes(data, "cv.pdf")
+    assert kinds(report) == ["hidden-instruction"]
+    assert report.findings[0].signals[-1].detector == "classifier"
+    assert stub.seen == [PARAPHRASE]
+
+
+def test_classifier_is_not_shown_what_would_not_be_reported() -> None:
+    # Debris under the length floor, a hidden copy of the visible text and the
+    # document's metadata are where a model raises alarms on ordinary files.
+    scanner, stub = _with_classifier("reported")
+    copy = "The snail population of the northern meadow was counted in spring."
+    content = (
+        body_stream()
+        + show(copy, 72, 740)
+        + show(copy, 72, 100, extra="1 1 1 rg")
+        + show("0.25", 72, 80, extra="1 1 1 rg")
+    )
+    report = scanner.scan_bytes(build_pdf(content, info={"Title": "Snails"}), "paper.pdf")
+    assert report.verdict == "clean"
+    assert stub.seen == []
+
+
+def test_classifier_shown_every_concealed_fragment_when_asked() -> None:
+    scanner, stub = _with_classifier("hidden")
+    content = body_stream() + show("0.25", 72, 80, extra="1 1 1 rg")
+    report = scanner.scan_bytes(build_pdf(content, info={"Title": "Snails"}), "paper.pdf")
+    assert report.verdict == "flagged"
+    assert len(stub.seen) == 2

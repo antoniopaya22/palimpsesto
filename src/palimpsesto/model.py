@@ -94,6 +94,9 @@ class Signal:
     match: str | None = None
     #: The same words with some text around them.
     excerpt: str | None = None
+    #: How the words were disguised to get past a reader of patterns, if they
+    #: were: look-alike letters of another alphabet, stray accents, digits.
+    disguise: str | None = None
 
 
 @dataclass(slots=True)
@@ -138,6 +141,7 @@ class Finding:
                         ("rule", s.rule),
                         ("match", s.match),
                         ("excerpt", s.excerpt),
+                        ("disguise", s.disguise),
                     )
                     if v is not None
                 }

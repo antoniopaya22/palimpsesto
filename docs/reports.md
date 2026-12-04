@@ -101,11 +101,15 @@ returns a single such object.
   PDF points with the origin at the bottom-left of the page; it is present for
   PDF body text and absent elsewhere. **`part`** is `body`, `metadata`,
   `annotation`, `comment` and so on, and **`ref`** carries whatever else helps
-  to find the text: a metadata field, a zip member, a line number.
+  to find the text: a metadata field, a zip member, a line number, or
+  `embedded graphic` for PDF text inside a drawing placed on the page.
 - **`concealments`** can have several entries. White *and* 0.5 pt is common.
 - **`signals`** is the evidence for intent, strongest first. For the lexicon
-  each signal names a rule; for the classifier and the LLM judge it carries the
-  model's score and, for the judge, its one-line reason.
+  each signal names a rule, and **`disguise`**, when present, says how the
+  matched words were spelled to get past patterns like it: letters of another
+  alphabet that look the same, accents on English words, digits for letters.
+  For the classifier and the LLM judge a signal carries the model's score and,
+  for the judge, its one-line reason.
 - **`score`** is the highest score any detector gave, 0 to 1. It is not a
   probability and is not comparable between detectors.
 - **`warnings`** says what the scan could not do: pages beyond the limit,
@@ -125,15 +129,18 @@ The technique names are stable identifiers. The prefix is the format.
 | `pdf.invisible-render-mode` | hidden | Text render mode 3 or 7. |
 | `pdf.tiny-font` | hidden | Below `visibility.min_font_size`. |
 | `pdf.off-page` | hidden | Outside the visible page area. |
-| `pdf.squeezed` | hidden | A run of text scaled down to the width of a letter or less. |
+| `pdf.squeezed` | hidden | A run of text scaled down to the width of a letter or less, or letters printed on top of one another. |
+| `pdf.sliver` | hidden | Only a strip of the line is painted; the rest is clipped away or covered. |
 | `pdf.annotation-hidden`, `pdf.annotation-off-page` | hidden | An annotation flagged hidden or placed outside the page. |
 | `pdf.text-layer` | out of band | Invisible text over a scan or a drawing. |
 | `pdf.actual-text` | out of band | Text the file declares as the reading of what is drawn (`/ActualText`). |
 | `pdf.annotation`, `pdf.metadata` | out of band | Sticky notes and the like; the document information dictionary. |
 | `pdf.small-font`, `pdf.low-contrast`, `pdf.upside-down` | obscured | |
+| `pdf.buried` | obscured | Under so many other text objects that its ink could not be told from theirs. |
 | `render.not-readable` | hidden | The words are in the file and leave ink, but OCR of the page does not find them. |
 | `docx.hidden-attribute` | hidden | `w:vanish` and relatives. |
 | `docx.background-colour`, `docx.tiny-font` | hidden | |
+| `docx.off-page` | hidden | A paragraph indented past the edge of the page, or a text box or shape placed beyond it. |
 | `docx.comment`, `docx.tracked-deletion`, `docx.alt-text`, `docx.metadata` | out of band | |
 | `docx.fallback-content` | out of band | Text kept for old versions of Word that differs from what current ones show. |
 | `docx.small-font`, `docx.low-contrast` | obscured | |
@@ -148,6 +155,7 @@ The technique names are stable identifiers. The prefix is the format.
 | `unicode.zero-width`, `unicode.bidi-override` | obscured | |
 | `text.base64` | obscured | Sentences written in base64, decoded for the report. |
 | `text.rot13` | obscured | Lines written in ROT13, decoded for the report. |
+| `text.disguised` | obscured | An instruction in plain sight spelled to get past patterns; the signal's `disguise` says how. |
 
 ## SARIF
 

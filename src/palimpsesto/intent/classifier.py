@@ -56,7 +56,7 @@ class ClassifierDetector:
             )
             if score > best_score:
                 best_score, best_window = score, window
-        if best_score == 0.0:
+        if best_score < self._config.threshold:
             return Assessment(0.0, ())
         signal = Signal(
             detector=self.name,

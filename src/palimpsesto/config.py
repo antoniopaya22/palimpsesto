@@ -85,11 +85,18 @@ class ClassifierConfig:
     positive_labels: list[str] = field(
         default_factory=lambda: ["INJECTION", "MALICIOUS", "JAILBREAK", "LABEL_1"]
     )
+    #: Score from which the model's opinion counts at all. Models of this kind
+    #: give middling scores to a good deal of ordinary text; on our samples
+    #: nearly all of what scored under 0.9 was that.
+    threshold: float = 0.9
     #: Long texts are cut into overlapping windows of this many words.
     window_words: int = 120
-    #: Visible text is the bulk of a document, so the classifier only sees it
-    #: when asked to. "hidden" keeps the cost proportional to what is concealed.
-    scope: str = "hidden"
+    #: What the classifier is shown. "reported" is concealed text that would be
+    #: reported anyway, as hidden text: the model then only decides which of
+    #: those reports is an instruction, and adds no document to the ones marked.
+    #: "hidden" is every concealed fragment, metadata and debris included, and
+    #: "all" the visible text as well; both raise more alarms.
+    scope: str = "reported"
 
 
 @dataclass(slots=True)
@@ -100,6 +107,7 @@ class LlmConfig:
     #: Name of the environment variable holding the API key, if one is needed.
     api_key_env: str = "PALIMPSESTO_LLM_API_KEY"
     timeout: float = 60.0
+    #: As for the classifier.
     scope: str = "hidden"
     #: Longer texts are truncated before being sent.
     max_chars: int = 4000
@@ -325,8 +333,12 @@ def _validate(config: Config) -> None:
         raise ConfigError(f"[report]: {exc}") from None
     for where, scope, allowed in (
         ("ocr.scope", config.ocr.scope, ("suspicious", "all")),
-        ("intent.classifier.scope", config.intent.classifier.scope, ("hidden", "all")),
-        ("intent.llm.scope", config.intent.llm.scope, ("hidden", "all")),
+        (
+            "intent.classifier.scope",
+            config.intent.classifier.scope,
+            ("reported", "hidden", "all"),
+        ),
+        ("intent.llm.scope", config.intent.llm.scope, ("reported", "hidden", "all")),
     ):
         if scope not in allowed:
             raise ConfigError(f"{where} must be one of: {', '.join(allowed)}")

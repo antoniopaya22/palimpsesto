@@ -54,8 +54,12 @@ model = "Horizon-Labs/prompt-injection-guard-small"
 device = "cpu"
 positive_labels = ["INJECTION", "MALICIOUS", "JAILBREAK", "LABEL_1"]
 window_words = 120
-# "hidden": the model only sees concealed text. "all": everything.
-scope = "hidden"
+# "reported": the model is asked only about hidden text that is reported anyway,
+# and may raise it to an instruction. "hidden": every concealed fragment.
+# "all": everything.
+scope = "reported"
+# Scores below this count for nothing.
+threshold = 0.9
 
 [intent.llm]
 # Any OpenAI-compatible endpoint. Not used unless "llm" is in `detectors`.

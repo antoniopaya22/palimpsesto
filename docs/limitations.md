@@ -68,14 +68,9 @@ saw, or the same text in another order:
 - PDFium returns no characters for type of about a thousandth of a point and
   under, which pypdf and pdfminer do return. The scanner enlarges such
   objects in memory while it reads the page, so their text is read and
-  reported as `pdf.tiny-font`. Other differences of this kind may exist that
-  we have not met.
-- Text set at a font size of exactly zero is one of them, and it is **not
-  read**: enlarging does nothing to a size of zero, PDFium returns no
-  characters, and pypdf returns the text. Two PDFs of a toolkit built by
-  others hide a sentence this way and the scanner reports nothing in them
-  (`benchmarks/README.md`). This is a known defect, found on documents kept
-  for one measurement and left as found.
+  reported as `pdf.tiny-font`. Text set at a size of exactly zero, which
+  enlarging cannot reach, is given a size of its own while the page is read.
+  Other differences of this kind may exist that we have not met.
 - The order in which text comes out depends on the extractor when the order in
   the file is not the order on the page. A document can be laid out so that
   its sentences read one way to the eye and another way to a model, with
@@ -107,41 +102,47 @@ recognises it, and nothing else is reported.
 
 ## Allowances that can be used against the scanner
 
-Three things the scanner does so that ordinary documents stay quiet let an
-author who has read this page hide text from it. We built each of them
-(`benchmarks/make_evasion.py --set gaps`); none of the three is closed in
-this version.
+Some of what the scanner does so that ordinary documents stay quiet lets an
+author who has read this page hide text from it. We built each of these
+(`benchmarks/make_evasion.py --set gaps` and `--set leftover`) and closed what
+could be closed without making ordinary documents noisier. What is left:
 
 - **Ink is not legibility.** The render test asks whether text leaves ink.
-  Glyphs set 0.4 pt apart (a smear) and a paragraph clipped to a strip
-  through each line leave ink that nobody can read, and nothing is reported.
-  Grey type over noise of the same average grey is `obscured`: an instruction
-  there is marked for review, other text is not reported. OCR is what tells
-  these apart.
+  Letters printed on top of one another and a line clipped to a strip are
+  now looked for and reported as hidden. Grey type over noise of the same
+  average grey is still `obscured`: an instruction there is marked for
+  review, other text is not reported. Letters that overlap only in part, or
+  that are placed backwards, still pass as visible. OCR is what tells these
+  apart.
 - **The copy filter.** Hidden text most of whose three-word sequences are
-  also in plain sight is dropped as an overlay. Keywords hidden after a copy
-  of the visible text are dropped with it.
+  also in plain sight is dropped as an overlay, but what it adds, six words
+  or more in a row, is judged by itself. Fewer than six added words, or added
+  words spread one or two at a time through the copy, are dropped with it.
 - **The length floor.** Hidden text with no line of
-  `report.min_hidden_letters` letters is dropped, so thirty keywords in
-  white, one to a line or in a narrow column, are not reported, and a hidden
-  prompt of under 24 letters that no rule recognises is not either.
+  `report.min_hidden_letters` letters is dropped, unless it is hidden by its
+  own colour, an invisible render mode or squeezing: then the floor is on all
+  such text of the page together. Keywords one to a line in type too small
+  to read, or covered, or clipped away, are still dropped, because that is
+  exactly what the labels of a figure look like, and so is anything of this
+  kind inside a drawing placed on the page. A hidden prompt of under 24
+  letters that no rule recognises is not reported either.
 
-Neither of the last two applies to text a rule recognises. With OCR in its
-default scope the instruction is flagged in the first case, in the languages
-with rules; keywords are not.
+None of these applies to text a rule recognises. Of the 112 documents of
+`gaps`, 8 hide nothing but a copy of the visible text, and 7 of them are
+reported as nothing; the eighth is Japanese, with the visible text cut up and
+put back in another order, which the copy filter does not recognise. Of the
+other 104, 92 are reported. The 12 that are not are keyword lists in grey
+type over noise (four) or in a text layer over a figure (four), and four
+instructions in Russian, for which there are no rules.
 
-A fourth allowance was narrowed, not closed. Where text objects lie on one another the page
-is rendered again with at most four sets of them switched off, and at first
-an object that fitted no set was taken as seen: three clipped
-copies of a paragraph, or four punctuation marks on each line, placed before
-a clipped payload over the same paragraph, spent the renders and the payload
-passed as visible text. The objects left over are now switched off together
-in one more render, and one of them counts as hidden when next to nothing
-changes in its box. A payload left over together with an object that inks its
-box still passes: with six marks on each line in place of four it does in two
-of eight documents (`--set leftover`), the Japanese ones. One render for each
-object left over would close this; we have not measured what that costs on
-slides and drawings.
+Where text objects lie on one another the page is rendered again with at
+most twelve sets of them switched off. The objects left over are switched off
+together in one more render; one of them is hidden when next to nothing
+changes in its box, and buried (`pdf.buried`, obscured) when something does,
+since that may be another object's ink. An instruction among them is marked
+for review, other text is not reported. In `leftover`, where six marks on
+each line come before a clipped payload, all eight documents are now
+reported.
 
 When the overlapping objects of a page hold fewer than sixteen characters in
 all, the page is not rendered again.
@@ -226,8 +227,9 @@ were trained on chat inputs, though, and on documents they are erratic: it
 caught a Portuguese paraphrase and missed a Spanish and a German one in our
 spot checks, it scored a sentence from a paper *about* prompt injection well
 above the alarm threshold, and on benign text full of trigger words it raises
-several times as many alarms as the rules. This is why it only sees concealed
-text unless told otherwise.
+several times as many alarms as the rules. This is why, unless told
+otherwise, it is only asked about hidden text that is being reported anyway,
+and only a score of 0.9 or more counts.
 
 Disguises are read through as far as they are known: letters replaced by
 look-alikes or by digits, zero-width characters inside words, letters spaced
@@ -244,10 +246,11 @@ one piece of concealed text. A column that starts off the page and runs into
 it is two pieces, hidden in different ways, and each half is read by itself.
 
 In a language without rules, an instruction set one word to a line, or with
-its words scattered over the page, is not reported at all: nothing
-recognises it, and no line of it has the 24 letters that hidden text needs
-(`min_hidden_letters`). The labels of a cropped figure look exactly like
-that, and there are many more of those.
+its words scattered over the page, is reported as hidden text when it is
+hidden by its colour, its render mode or squeezing, and not at all when it
+is covered or clipped away: no line of it has the 24 letters that hidden
+text needs (`min_hidden_letters`), and the labels of a cropped figure look
+exactly like that.
 
 Visible text is held to a higher bar on purpose (see
 [how it works](how-it-works.md)). A prompt printed in ordinary black type in
@@ -263,9 +266,9 @@ see it; so can the editor.
 - **HTML** is analysed without a browser. Styles applied by JavaScript, by an
   external stylesheet, or by a selector more complicated than a tag, class or
   id are not seen. Neither are web fonts that remap glyphs, or an element
-  covered by another. Nothing is rendered, so opacity is read as a number:
-  at 0.05 or under text counts as hidden, and just above it as visible,
-  however little of it a browser paints.
+  covered by another. Nothing is rendered; opacity, multiplied down the
+  tree, is taken into the contrast of the text with the page, so black text
+  at an opacity of 0.1 is obscured and at 0.05 hidden.
 - **LaTeX** macros are not expanded. `\textcolor{white}{…}` is found; a macro
   the author defined to do the same thing under another name is not. Scan the
   compiled PDF as well as the source. Comments are where co-authors write to
@@ -274,10 +277,11 @@ see it; so can the editor.
   else, about one in seventy, so a flag on a `.tex` file needs reading more
   than a flag on a PDF does. A prompt that was commented out is still
   reported, as text that is never typeset.
-- **DOCX**: nothing is laid out, so text boxes positioned off the page and
-  objects stacked over text are not checked; two Word files of a toolkit
-  built by others place a sentence outside the page and nothing is reported
-  in them. White text in a text box with no fill is reported as
+- **DOCX**: nothing is laid out. Paragraphs indented past the edge of the
+  page and text boxes or shapes anchored beyond it are found from their
+  numbers; an indent inherited from a style, text pushed off the page by the
+  flow of other text, and objects stacked over text are not. White text in a
+  text box with no fill is reported as
   hidden only when the part has no picture or filled shape it could be lying
   over; otherwise only if it is an instruction. Fields, embedded objects and
   macros are not opened. The

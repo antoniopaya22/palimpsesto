@@ -54,9 +54,11 @@ top of each other. When they do (a clipped paragraph laid exactly over the body
 text is the obvious way to defeat a pixel test) the affected objects are dealt
 into a few sets with no overlap inside each set, and the page is rendered once
 more per set with just that set switched off. Within a set, a pixel that
-changes belongs to exactly one object. There are at most four sets a page;
+changes belongs to exactly one object. There are at most twelve sets a page;
 the objects that fit in none are switched off together in one last render,
-and one of them is hidden where nothing changes in its box. This costs a
+and one of them is hidden where nothing changes in its box. Where something
+does change it may be another's ink, so such an object is not taken as seen
+either: it is buried (`pdf.buried`), which counts as obscured. This costs a
 render or two on the pages that need it and nothing on the rest.
 
 *Colour.* "No ink" is measured against whatever is actually behind the text,
@@ -74,17 +76,22 @@ Two cases need more than the object as PDFium gives it. For type of about a
 thousandth of a point and under PDFium returns no characters at all, while
 other extractors return the text, so objects under a hundredth of a point
 are enlarged in memory while the page is read, and their text is reported
-as hidden by its size (`pdf.tiny-font`). A font size of exactly zero cannot
-be enlarged and is not read (see [limitations](limitations.md)). And an
-object is judged whole, so a line that starts on the page and runs off it
+as hidden by its size (`pdf.tiny-font`). Type set at a size of exactly zero
+is given a size of its own for the same purpose. And an object is judged whole, so a line that starts on the page and runs off it
 would pass as visible for the ink it leaves where it starts: the characters
 that lie beyond the edge are split off and are hidden (`pdf.off-page`).
 
-One attribute catches something the pixel test cannot. Text can be scaled
-horizontally until a paragraph is a sliver a few points wide. It still leaves
-ink, a small dark mark that nobody would take for writing, so it passes as
-visible. A run of text that averages a fraction of a point per character is
-reported as `pdf.squeezed`.
+Leaving ink is not the same as being legible, and three ways of leaving ink
+that nobody reads are looked for on their own. Text can be scaled
+horizontally until a paragraph is a sliver a few points wide: a small dark
+mark that nobody would take for writing. A run of text that averages a
+fraction of a point per character is reported as `pdf.squeezed`. So is text
+whose letters are printed on top of one another, eight or more in a row,
+whether by negative spacing or by placing them one by one; a glyph that
+stands for several letters, like the name of an icon, is one letter here. And
+a line of which only a strip is painted, the rest clipped away or covered,
+leaves ink in fewer than a fifth of the rows its letters span; that is
+`pdf.sliver`.
 
 Some invisible text is legitimate, and most of it is of one kind: a text layer
 that repeats what a picture shows. A scanned page that went through OCR has all
@@ -137,6 +144,10 @@ HTML is analysed statically: inline styles, `<style>` blocks with simple
 selectors, and the `hidden` attribute. No browser is involved. This catches `display:none`,
 `visibility:hidden`, zero opacity, tiny or background-coloured text, off-screen
 positioning and clipping, plus comments, `<meta>` content and attribute text.
+Opacity multiplies down the tree and is folded into the contrast of the
+text, so two nested elements at a tenth each are as faint as one at a
+hundredth. A length without a unit counts as pixels only in quirks mode, as
+browsers do; a page that declares a doctype gets it ignored.
 It cannot follow JavaScript or external stylesheets; see
 [limitations](limitations.md).
 
@@ -189,12 +200,23 @@ when concealed text comes out as a column, a dozen lines or more of one
 character each, the column is read as the line it spells before anything
 else looks at it.
 
+A rule can be written to match `ignore` and still be dodged by spelling it
+with a Cyrillic `о`, or by putting accents on an English word. Folding
+look-alikes together is what lets the rule match anyway, and the spelling
+itself is evidence: an instruction in plain sight in which two or more
+matched words are spelled like that is not quoted for discussion. It is
+reported as obscured (`text.disguised`), and the signal says how it was
+disguised.
+
 **A classifier** (the `classifier` extra) is any Hugging Face
 text-classification model. It helps with paraphrases the lexicons have no rule
-for. By default it only sees concealed text, which keeps the cost proportional
-to how much is hidden rather than to the length of the document, and keeps it
-away from the visible body of a paper about prompt injection, which these
-models flag with some enthusiasm.
+for. By default it is asked about one thing only: hidden text that is going to
+be reported anyway, as hidden text without an instruction. It can raise that
+to a hidden instruction when it is at least 0.9 sure; it cannot add a finding
+of its own. Shown every concealed fragment, these models call stray debris an
+injection often enough to flag one ordinary paper in twenty-five; shown the
+visible body of a paper about prompt injection, they flag it with some
+enthusiasm.
 
 **An LLM judge** talks to any OpenAI-compatible endpoint. The fragment is sent
 as JSON-encoded data with a random marker, and the model is asked for a strict
@@ -235,14 +257,21 @@ A few rules keep the noise down:
   metadata, and a draft page left clipped under the typeset one all produce
   this. The comparison is on
   three-word sequences, because the two copies are never broken into lines the
-  same way.
+  same way. A copy can carry something on its back, so what a hidden copy
+  adds, six words or more in a row that are nowhere in plain sight, is
+  judged by itself.
 - Hidden text with no line of at least `report.min_hidden_letters` letters is
   ignored unless it is an instruction. Clipped axis labels and converter
   debris are everywhere, and what they have in common is that they are
   scattered words, not lines of text: a figure cropped on inclusion keeps
   every label of the part that was cut off. In a sample of arXiv papers this
   one rule removed a third of the findings, none of them an instruction (see
-  the [benchmarks](../benchmarks/README.md)).
+  the [benchmarks](../benchmarks/README.md)). Text hidden by its own colour,
+  by an invisible render mode or by squeezing is different: a cropped figure
+  does not leave it behind, so for it the floor is on all such text of a page
+  together, and a list set one word to a line does not slip under it. Text
+  inside a drawing placed on the page is left out of that count, since
+  figures pasted in from other PDFs bring their own invisible labels.
 - Hidden text on the same page, hidden the same way, is reported once.
 - The threshold for visible text is higher than for concealed text. A paper
   about prompt injection quotes prompts; that should not cost its authors

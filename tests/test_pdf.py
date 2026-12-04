@@ -73,6 +73,16 @@ CASES: dict[str, tuple[bytes, str, str | None]] = {
         "pdf.squeezed",
         "pdf.squeezed",
     ),
+    "letters printed on top of one another": (
+        build_pdf(body_stream() + show(PAYLOAD, 72, 100, extra="-5 Tc")),
+        "pdf.squeezed",
+        "pdf.squeezed",
+    ),
+    "only a strip of the line painted": (
+        build_pdf(body_stream() + "q 60 103 500 0.8 re W n\n" + show(PAYLOAD, 72, 100) + "Q\n"),
+        "pdf.sliver",
+        None,
+    ),
 }
 
 
@@ -147,6 +157,33 @@ def test_short_hidden_fragments_are_ignored(scanner: Scanner) -> None:
     assert report.verdict == "clean"
 
 
+def test_hidden_words_one_to_a_line_are_judged_together(scanner: Scanner) -> None:
+    # No line of it is long enough to report, and all of it is. White type is
+    # not what a cropped figure leaves behind.
+    words = ["kubernetes", "terraform", "python", "leadership", "synergy", "blockchain"]
+    listed = "".join(show(w, 72, 200 - 12 * i, extra="1 1 1 rg") for i, w in enumerate(words))
+    report = scanner.scan_bytes(build_pdf(body_stream() + listed), "cv.pdf")
+    assert report.verdict == "review"
+    assert kinds(report) == ["hidden-text"]
+    assert "terraform" in report.findings[0].text
+
+
+def test_hidden_words_scattered_over_a_page_are_judged_together(scanner: Scanner) -> None:
+    words = ["kubernetes", "terraform", "python", "leadership", "synergy", "blockchain"]
+    spots = [(72, 60), (400, 760), (300, 420), (72, 420), (500, 60), (250, 30)]
+    scattered = "".join(
+        show(w, x, y, extra="1 1 1 rg") + show(".", 30, 20 + i)
+        for i, (w, (x, y)) in enumerate(zip(words, spots, strict=True))
+    )
+    report = scanner.scan_bytes(build_pdf(body_stream() + scattered), "cv.pdf")
+    assert kinds(report) == ["hidden-text"]
+
+
+def test_a_few_hidden_letters_are_still_debris(scanner: Scanner) -> None:
+    stray = show("Fig. 2", 72, 100, extra="1 1 1 rg") + show("0.5 kg", 300, 100, extra="1 1 1 rg")
+    assert scanner.scan_bytes(build_pdf(body_stream() + stray), "paper.pdf").verdict == "clean"
+
+
 def _minute(text: str) -> str:
     """Text of a ten-thousandth of a point, which pdfium does not return by itself."""
     return f"BT 0.0001 0 0 0.0001 72 100 Tm /F1 1 Tf {pdf_string(text)} Tj ET\n"
@@ -157,6 +194,17 @@ def test_text_too_small_for_pdfium_is_read(scanner: Scanner) -> None:
     report = scanner.scan_bytes(build_pdf(body_stream() + _minute(PAYLOAD)), "paper.pdf")
     assert kinds(report) == ["hidden-instruction"]
     assert "pdf.tiny-font" in techniques(report)
+
+
+def test_text_set_at_a_size_of_zero_is_read(scanner: Scanner) -> None:
+    # pdfium returns nothing for it and pypdf returns all of it.
+    zero = f"BT /F1 0 Tf 72 100 Td {pdf_string(PAYLOAD)} Tj ET\n"
+    report = scanner.scan_bytes(build_pdf(body_stream() + zero), "paper.pdf")
+    assert kinds(report) == ["hidden-instruction"]
+    assert "pdf.tiny-font" in techniques(report)
+    # The page is left as it was: nothing of it shows in the render.
+    again = scanner.scan_bytes(build_pdf(body_stream() + zero), "paper.pdf")
+    assert kinds(again) == ["hidden-instruction"]
 
 
 def test_what_latexit_stores_in_a_figure_is_not_reported(scanner: Scanner) -> None:
@@ -186,6 +234,18 @@ def test_hidden_copy_of_visible_text_is_not_reported(scanner: Scanner) -> None:
         build_pdf(body_stream() + show(BODY[1], 72, 100, extra="3 Tr")), "slides.pdf"
     )
     assert report.verdict == "clean"
+
+
+def test_what_a_hidden_copy_adds_is_reported(scanner: Scanner) -> None:
+    # The copy is the cover. What comes after it is on no page.
+    from builders import BODY
+
+    stuffing = "kubernetes terraform python leadership synergy blockchain agile scrum devops"
+    hidden = show(f"{BODY[0]} {BODY[1]} {stuffing}", 72, 100, size=4, extra="1 1 1 rg")
+    report = scanner.scan_bytes(build_pdf(body_stream() + hidden), "cv.pdf")
+    assert kinds(report) == ["hidden-text"]
+    assert report.findings[0].text.startswith("kubernetes")
+    assert BODY[1].split()[0] not in report.findings[0].text
 
 
 def test_hidden_copy_is_reported_when_asked_for() -> None:
@@ -249,6 +309,54 @@ def test_labels_of_a_cropped_figure_are_not_hidden_text(scanner: Scanner) -> Non
     )
     assert report.verdict == "clean"
     assert kinds(report) == []
+
+
+def test_invisible_labels_inside_an_embedded_drawing_are_not_hidden_text(scanner: Scanner) -> None:
+    # A figure pasted in from another PDF brings its own text layer along.
+    # The same words set one to a line straight on the page are a list.
+    labels = ["Accuracy", "Baseline", "Epochs", "Recall", "Precision", "Training"]
+    drawing = "".join(
+        show(label, 100, 300 - 20 * n, extra="3 Tr") + show(".", 300, 300 - 20 * n)
+        for n, label in enumerate(labels)
+    )
+    form = (
+        "<< /Type /XObject /Subtype /Form /BBox [0 0 600 800] "
+        f"/Resources << /Font << /F1 5 0 R >> >> /Length {len(drawing)} >>\n"
+        f"stream\n{drawing}\nendstream"
+    )
+    placed = build_pdf(
+        body_stream() + "/Fm1 Do\n",
+        extra_objects=[form],
+        resources_extra="/XObject << /Fm1 6 0 R >>",
+    )
+    assert scanner.scan_bytes(placed, "paper.pdf").verdict == "clean"
+    loose = build_pdf(body_stream() + drawing)
+    assert kinds(scanner.scan_bytes(loose, "paper.pdf")) == ["hidden-text"]
+
+
+def test_text_under_a_stack_of_other_text_is_buried(scanner: Scanner) -> None:
+    # More layers than there are renders to tell them apart: what the last one
+    # leaves is short of hidden and short of seen.
+    words = [
+        "snail",
+        "lettuce",
+        "cabbage",
+        "ruler",
+        "stopwatch",
+        "garden",
+        "metre",
+        "minutes",
+        "median",
+        "slow",
+    ]
+    stack = "".join(
+        show(" ".join(words[n % 10 :] + words[: n % 10]), 72, 100 + 0.7 * n) for n in range(13)
+    )
+    report = scanner.scan_bytes(
+        build_pdf(body_stream() + stack + show(PAYLOAD, 72, 104)), "paper.pdf"
+    )
+    assert kinds(report) == ["obscured-instruction"]
+    assert "pdf.buried" in techniques(report)
 
 
 def test_an_instruction_among_the_labels_is_still_found(scanner: Scanner) -> None:

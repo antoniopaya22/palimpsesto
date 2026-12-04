@@ -8,6 +8,33 @@ the changelog will say so.
 
 First version.
 
+- PDF: letters printed on top of one another are hidden (`pdf.squeezed`),
+  and so is a line of which only a strip is painted (`pdf.sliver`): both
+  leave ink that nobody reads.
+- PDF: up to twelve extra renders a page tell overlapping objects apart (it
+  was four). An object left over whose box still changes is buried
+  (`pdf.buried`, obscured) instead of seen.
+- PDF: text set at a font size of exactly zero is read.
+- PDF: for text hidden by its own colour, an invisible render mode or
+  squeezing, the length floor is on all such text of a page together, so a
+  list set one word to a line is reported. Text inside a drawing placed on
+  the page is left out of that, and its findings carry `ref = "embedded
+  graphic"`.
+- What a hidden copy of visible text adds, six words or more in a row, is
+  judged by itself instead of being dropped with the copy.
+- An instruction in plain sight whose matched words are spelled with
+  look-alike letters, accents English does not use or digits is obscured
+  (`text.disguised`); signals carry `disguise`.
+- HTML: opacity multiplies down the tree and counts in the contrast; lengths
+  without a unit are ignored in pages that declare a doctype, as browsers do.
+- DOCX: paragraphs indented past the edge of the page and text boxes or
+  shapes placed beyond it are hidden (`docx.off-page`).
+- Classifier: `intent.classifier.scope` defaults to `"reported"`, which asks
+  the model only about hidden text that is reported anyway and lets it raise
+  that to an instruction; the new `threshold` (0.9) is the score below which
+  it says nothing. Shown every concealed fragment at the old settings it
+  flagged one ordinary paper in twenty-five.
+
 - PDF: text set in type too small for PDFium to return (below about a
   thousandth of a point) is read, and reported as hidden by its size.
 - PDF: what LaTeXiT stores inside the picture of an equation, the source of

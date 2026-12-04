@@ -108,13 +108,14 @@ def extract(data: bytes, config: Config) -> Extraction:
             _read_xml(archive, "word/styles.xml") if "word/styles.xml" in names else None, theme
         )
         result = Extraction(format="docx")
+        page = _page_size(_read_xml(archive, "word/document.xml"))
         parts = list(_BODY_PARTS)
         parts += [(n, "header") for n in sorted(names) if n.startswith("word/header")]
         parts += [(n, "footer") for n in sorted(names) if n.startswith("word/footer")]
         for name, part in parts:
             if name in names:
                 root = _read_xml(archive, name)
-                result.segments.extend(_part_segments(root, part, styles, config.visibility))
+                result.segments.extend(_part_segments(root, part, styles, config.visibility, page))
         if "word/comments.xml" in names:
             result.segments.extend(_comments(_read_xml(archive, "word/comments.xml")))
         for name in _METADATA_PARTS:
@@ -430,8 +431,107 @@ def _squash(paragraph: ET.Element) -> str:
     return "".join("".join(node.text or "" for node in paragraph.iter(f"{_W}t")).split())
 
 
+# Letter, in twentieths of a point: what Word assumes when a file does not say.
+_LETTER = (12240, 15840)
+_EMU_PER_TWIP = 635
+
+
+def _page_size(root: ET.Element) -> tuple[int, int, int, int]:
+    """Width and height of the largest page of the document, and its left and
+    top margins, in twentieths of a point."""
+    width, height = 0, 0
+    left, top = 1440, 1440
+    for section in root.iter(f"{_W}sectPr"):
+        size, margins = section.find(f"{_W}pgSz"), section.find(f"{_W}pgMar")
+        if size is not None:
+            width = max(width, _twips(size.get(f"{_W}w")) or 0)
+            height = max(height, _twips(size.get(f"{_W}h")) or 0)
+        if margins is not None:
+            left = _twips(margins.get(f"{_W}left")) or left
+            top = _twips(margins.get(f"{_W}top")) or top
+    return (width or _LETTER[0], height or _LETTER[1], left, top)
+
+
+def _twips(value: str | None) -> int | None:
+    try:
+        return round(float(value)) if value else None
+    except ValueError:
+        return None
+
+
+def _off_the_page(root: ET.Element, page: tuple[int, int, int, int]) -> dict[ET.Element, str]:
+    """Paragraphs the file itself puts beyond the edge of the page, and how.
+
+    Nothing is laid out here. These are the two cases that need no layout: an
+    indent wider than the page, and a text box anchored at a distance that no
+    starting point on the page brings back onto it.
+    """
+    width, height, left, _ = page
+    found: dict[ET.Element, str] = {}
+    for paragraph in root.iter(f"{_W}p"):
+        indent = paragraph.find(f"{_W}pPr/{_W}ind")
+        if indent is None:
+            continue
+        start = _twips(indent.get(f"{_W}left") or indent.get(f"{_W}start"))
+        if start is not None and left + start >= width:
+            found[paragraph] = f"indented {start / 20:g} pt, past the edge of the page"
+    for anchor in root.iter(f"{_WP}anchor"):
+        extent = anchor.find(f"{_WP}extent")
+        sizes = (
+            (_twips(extent.get("cx")) or 0, _twips(extent.get("cy")) or 0)
+            if extent is not None
+            else (0, 0)
+        )
+        for axis, room, length in (
+            ("positionH", width * _EMU_PER_TWIP, sizes[0]),
+            ("positionV", height * _EMU_PER_TWIP, sizes[1]),
+        ):
+            position = anchor.find(f"{_WP}{axis}")
+            offset = _twips(position.findtext(f"{_WP}posOffset")) if position is not None else None
+            if position is None or offset is None:
+                continue
+            # From the page the box is where the offset says. From anything
+            # else it starts somewhere on the page, and that is all we know.
+            reach = 0 if position.get("relativeFrom") == "page" else room
+            if offset >= room or offset + length + reach <= 0:
+                for paragraph in anchor.iter(f"{_W}p"):
+                    found[paragraph] = "in a text box anchored beyond the edge of the page"
+    for shape in root.iter():
+        if not (shape.tag.startswith(_V) and shape.find(f"{_V}textbox") is not None):
+            continue
+        style = dict(
+            (name.strip().lower(), value.strip().lower())
+            for name, _, value in (
+                item.partition(":") for item in shape.get("style", "").split(";")
+            )
+        )
+        if style.get("position") != "absolute":
+            continue
+        for names, room in ((("margin-left", "left"), width), (("margin-top", "top"), height)):
+            placed = next((_points(style[n]) for n in names if n in style), None)
+            if placed is not None and abs(placed) * 20 >= room:
+                for paragraph in shape.iter(f"{_W}p"):
+                    found[paragraph] = "in a text box placed beyond the edge of the page"
+    return found
+
+
+def _points(value: str) -> float | None:
+    """A VML length in points, for the units Word writes."""
+    for unit, scale in (("pt", 1.0), ("in", 72.0), ("cm", 72 / 2.54), ("mm", 72 / 25.4)):
+        if value.endswith(unit):
+            try:
+                return float(value[: -len(unit)]) * scale
+            except ValueError:
+                return None
+    return None
+
+
 def _part_segments(
-    root: ET.Element, part: str, styles: _Styles, cfg: VisibilityConfig
+    root: ET.Element,
+    part: str,
+    styles: _Styles,
+    cfg: VisibilityConfig,
+    page: tuple[int, int, int, int] = (*_LETTER, 1440, 1440),
 ) -> list[Segment]:
     page_colour = WHITE
     background = root.find(f"{_W}background")
@@ -441,6 +541,7 @@ def _part_segments(
             page_colour = parsed[0]
 
     drawn_on = _backdrops(root, styles.theme)
+    outside = _off_the_page(root, page)
     copies, fallbacks = _fallbacks(root)
     deleted = {run for node in root.iter(f"{_W}del") for run in node.iter(f"{_W}r")}
 
@@ -478,6 +579,11 @@ def _part_segments(
                 )
                 fmt = _apply(fmt, rpr, styles.theme)
                 found = _concealments(fmt, backdrop or page_colour, sure, cfg)
+                if paragraph in outside:
+                    found = (
+                        *found,
+                        Concealment("docx.off-page", Visibility.HIDDEN, outside[paragraph]),
+                    )
             if not found:
                 pending = None
                 line.append(text)

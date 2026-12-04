@@ -16,14 +16,14 @@ from __future__ import annotations
 
 import re
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cache
 from importlib import resources
 from pathlib import Path
 
 from palimpsesto.intent.base import Assessment
 from palimpsesto.model import Signal
-from palimpsesto.textnorm import skeleton, unleet
+from palimpsesto.textnorm import disguise, skeleton, unleet
 
 # Matches further apart than this many skeleton characters are scored separately.
 _CLUSTER_GAP = 400
@@ -99,6 +99,7 @@ class _Match:
     end: int
     matched: str
     excerpt: str
+    disguise: str | None = None
 
 
 def parse_lexicon(text: str, source: str) -> Lexicon:
@@ -204,7 +205,15 @@ class LexiconDetector:
         result = self._score(text, skel, origin, squeezed=False, tight=_tight(text, skel))
         plain = unleet(skel)
         if plain is not None:
-            result = max(result, self._score(text, plain, origin, squeezed=False), key=_by_score)
+            respelled = self._score(text, plain, origin, squeezed=False)
+            if respelled.score > result.score:
+                result = Assessment(
+                    respelled.score,
+                    tuple(
+                        replace(s, disguise=s.disguise or "digits standing for letters")
+                        for s in respelled.signals
+                    ),
+                )
         # Broken-up words defeat every pattern. Only concealed text gets the
         # second, looser pass: with spaces gone, patterns match more freely.
         if concealed and _is_shattered(skel):
@@ -272,6 +281,7 @@ class LexiconDetector:
                                 found.end(),
                                 found.group(0),
                                 _clip(text, first, last),
+                                disguise(text[first:last], accents=rule.language == "en"),
                             )
                         )
         return matches
@@ -312,6 +322,7 @@ class LexiconDetector:
                 rule=match.rule.qualified_id,
                 match=match.matched,
                 excerpt=match.excerpt,
+                disguise=match.disguise,
             )
             for match in sorted(strongest.values(), key=lambda m: -m.rule.weight)
         )
@@ -324,10 +335,6 @@ def _tight(text: str, skel: str) -> tuple[str, list[int]] | None:
         return None
     tight = skeleton(text, tight=True)
     return tight if tight[0] != skel else None
-
-
-def _by_score(assessment: Assessment) -> float:
-    return assessment.score
 
 
 def _without_echoes(matches: list[_Match]) -> list[_Match]:

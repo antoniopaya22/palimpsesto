@@ -118,7 +118,8 @@ Needs the `classifier` extra.
 | `device` | `"cpu"` | Passed to the pipeline: `cpu`, `cuda`, `cuda:0`, `mps`. |
 | `positive_labels` | `["INJECTION", "MALICIOUS", "JAILBREAK", "LABEL_1"]` | Which of the model's labels mean "this is an injection". Check this when you change the model. |
 | `window_words` | `120` | Long texts are cut into overlapping windows of this many words. |
-| `scope` | `"hidden"` | `hidden` shows the model concealed text only. `all` includes the visible text, which is slow and noisy. |
+| `scope` | `"reported"` | `reported` asks the model only about hidden text that would be reported anyway as text without an instruction, and lets it raise that to an instruction. `hidden` shows it every concealed fragment, `all` the visible text too, which is slow and noisy. |
+| `threshold` | `0.9` | Score from which the model's opinion counts at all. Below it the classifier says nothing. |
 
 ### `[intent.llm]`
 
@@ -128,7 +129,7 @@ Needs the `classifier` extra.
 | `model` | `""` | Required when the detector is enabled. |
 | `api_key_env` | `"PALIMPSESTO_LLM_API_KEY"` | Name of the environment variable that holds the key. The key itself never goes in the file. |
 | `timeout` | `60.0` | Seconds. After one failure the detector is dropped for the rest of the document and the report carries a warning. |
-| `scope` | `"hidden"` | As for the classifier. |
+| `scope` | `"hidden"` | As for the classifier, which has a different default. |
 | `max_chars` | `4000` | Longer fragments are truncated before being sent. |
 
 If the document is confidential and the endpoint is not yours, think about

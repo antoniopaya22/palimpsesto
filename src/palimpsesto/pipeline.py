@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING
 
 from palimpsesto.config import Config, load_config
 from palimpsesto.extract import ExtractionError, detect_format, get_extractor
-from palimpsesto.extract.pdf import ACTUAL_TEXT, OFF_PAGE, TEXT_LAYER
+from palimpsesto.extract.pdf import ACTUAL_TEXT, IN_FORM, OFF_PAGE, TEXT_LAYER
 from palimpsesto.intent import Assessment, Detector, DetectorUnavailable, build_detectors
 from palimpsesto.model import (
     Concealment,
@@ -35,6 +35,7 @@ from palimpsesto.textnorm import (
     decode_base64,
     decode_rot13,
     inspect_unicode,
+    letters_in_words,
     longest_line,
     restack,
     skeleton,
@@ -60,8 +61,22 @@ _SLUG = re.compile(r"\.(indd|qxp|qxd|pdf)(?![a-z]).*\d", re.IGNORECASE)
 # no use here: the two copies are rarely hyphenated and broken the same way.
 _SHINGLE = 3
 _REPEATED_SHARE = 0.6
+# A copy can carry something the page does not show. Words of it that are in
+# none of the shared sequences are what it adds; a hyphen or a line broken
+# elsewhere leaves one or two of them, and this many in a row is a passage.
+_RESIDUE_WORDS = 6
 
 _NEEDS_READING = (TEXT_LAYER, ACTUAL_TEXT)
+
+# Ways of hiding text that say something about the text itself: it was given
+# the colour of what is behind it, a size nobody reads, a mode that paints
+# nothing. The labels of a cropped figure are not hidden like that; they are
+# ordinary type that something else covers or cuts off. For text hidden in one
+# of these ways the length floor is on all of it together, not on its longest
+# line, so that a list set one word to a line does not pass under it. Not
+# inside a drawing placed on the page, where minute type is the labels of a
+# figure that was scaled down.
+_OWN_DOING = frozenset({"pdf.background-colour", "pdf.invisible-render-mode", "pdf.squeezed"})
 
 _NOT_READABLE = Concealment(
     "render.not-readable",
@@ -107,6 +122,7 @@ class Scanner:
 
         findings: list[Finding] = []
         failed: set[str] = set()
+        piles: dict[tuple[object, ...], list[tuple[Segment, str]]] = {}
         try:
             if reader is not None and self.config.ocr.scope == "all":
                 segments = [piece for s in segments for piece in _split_unread(s, reader)]
@@ -127,6 +143,20 @@ class Scanner:
                     and assessment.score < self.config.intent.hidden_threshold
                 ):
                     continue
+
+                # Words spelled so that a reader sees them and a pattern does
+                # not are in plain sight and are not plainly there.
+                if visibility is Visibility.VISIBLE and (
+                    assessment.score >= self.config.intent.hidden_threshold
+                ):
+                    how = next((s.disguise for s in assessment.signals if s.disguise), None)
+                    if how is not None:
+                        segment = Segment(
+                            segment.text,
+                            segment.location,
+                            (Concealment("text.disguised", Visibility.OBSCURED, how),),
+                        )
+                        visibility = Visibility.OBSCURED
 
                 # Some cases cannot be settled without reading the page: text
                 # that leaves ink (does the ink say the same thing?), the text
@@ -167,10 +197,65 @@ class Scanner:
                     repeated = self.config.report.drop_repeated and visible.repeats(text)
                 else:
                     repeated = False
+                if (
+                    repeated
+                    and visible is not None
+                    and visibility is Visibility.HIDDEN
+                    and assessment.score < self.config.intent.hidden_threshold
+                ):
+                    # A copy of what the page shows, and perhaps more than a
+                    # copy: what it adds is judged as hidden text of its own.
+                    added = visible.residue(text)
+                    if added:
+                        segment = Segment(added, segment.location, segment.concealments)
+                        text, repeated = tidy(added), False
 
-                finding = self._judge(
-                    segment, text, visibility, assessment, repeated, unverified, fmt == "pdf"
+                finding = self._report(
+                    segment, text, visibility, assessment, repeated, unverified, fmt == "pdf",
+                    failed, warnings,
+                )  # fmt: skip
+                if finding is not None:
+                    findings.append(finding)
+                elif (
+                    fmt == "pdf"
+                    and visibility is Visibility.HIDDEN
+                    and not repeated
+                    and assessment.score < self.config.intent.hidden_threshold
+                    and self.config.report.hidden_text != "off"
+                    and any(c.technique in _OWN_DOING for c in segment.concealments)
+                    and segment.location.ref != IN_FORM
+                ):
+                    # Too short a line to report, in text hidden by its own
+                    # colour or size. It is kept with the rest of its kind on
+                    # the page, and the lot is judged below.
+                    where = segment.location
+                    techniques = tuple(c.technique for c in segment.concealments)
+                    piles.setdefault((where.part, where.page, where.ref, techniques), []).append(
+                        (segment, text)
+                    )
+
+            for pieces in piles.values():
+                first = pieces[0][0]
+                bbox = None
+                for piece, _ in pieces:
+                    bbox = _union(bbox, piece.location.bbox)
+                pile = Segment(
+                    "\n".join(piece.text for piece, _ in pieces),
+                    dataclasses.replace(first.location, bbox=bbox),
+                    first.concealments,
                 )
+                text = " ".join(part for _, part in pieces)
+                if letters_in_words(text) < self.config.report.min_hidden_letters:
+                    continue
+                assessment = self._assess(text, True, failed, warnings)
+                if visible is None:
+                    visible = _VisibleText(segments)
+                repeated = self.config.report.drop_repeated and visible.repeats(text)
+                # The lines of a pile are not lines of the page: all of it counts.
+                finding = self._report(
+                    pile, text, Visibility.HIDDEN, assessment, repeated, False, False,
+                    failed, warnings,
+                )  # fmt: skip
                 if finding is not None:
                     findings.append(finding)
         finally:
@@ -206,18 +291,31 @@ class Scanner:
         )
 
     def _assess(
-        self, text: str, concealed: bool, failed: set[str], warnings: list[str]
+        self,
+        text: str,
+        concealed: bool,
+        failed: set[str],
+        warnings: list[str],
+        *,
+        late: bool = False,
     ) -> Assessment:
+        """Ask the detectors about a text.
+
+        A detector whose scope is "reported" is left out of the first round
+        and asked in a second one (`late`), about text that is going to be
+        reported as hidden whatever it says.
+        """
         intent = self.config.intent
+        scopes = {"classifier": intent.classifier.scope, "llm": intent.llm.scope}
         score = 0.0
         signals: list[Signal] = []
         for name, detector in self._detectors.items():
             if name in failed:
                 continue
-            if not concealed and (
-                (name == "classifier" and intent.classifier.scope != "all")
-                or (name == "llm" and intent.llm.scope != "all")
-            ):
+            scope = scopes.get(name, "all")
+            if late != (scope == "reported"):
+                continue
+            if not concealed and scope != "all":
                 continue
             try:
                 result = detector.assess(text, concealed=concealed)
@@ -230,6 +328,30 @@ class Scanner:
             score = max(score, result.score)
             signals.extend(result.signals)
         return Assessment(score, tuple(signals))
+
+    def _report(
+        self,
+        segment: Segment,
+        text: str,
+        visibility: Visibility,
+        assessment: Assessment,
+        repeated: bool,
+        unverified: bool,
+        laid_out: bool,
+        failed: set[str],
+        warnings: list[str],
+    ) -> Finding | None:
+        """The finding for a piece of text, if there is to be one."""
+        finding = self._judge(segment, text, visibility, assessment, repeated, unverified, laid_out)
+        if finding is None or finding.kind != "hidden-text":
+            return finding
+        # Hidden, and no rule knows it. The detectors kept for this moment say
+        # whether it is an instruction all the same.
+        second = self._assess(text, True, failed, warnings, late=True)
+        if second.score < self.config.intent.hidden_threshold:
+            return finding
+        assessment = Assessment(second.score, (*assessment.signals, *second.signals))
+        return self._judge(segment, text, visibility, assessment, False, False, laid_out)
 
     def _judge(
         self,
@@ -391,6 +513,35 @@ class _VisibleText:
             self._shingles = set(_shingles(self._skeleton.split()))
         shared = sum(1 for shingle in theirs if shingle in self._shingles)
         return shared >= _REPEATED_SHARE * len(theirs)
+
+    def residue(self, text: str) -> str:
+        """The passages of a hidden copy that are nowhere in plain sight, one to a line.
+
+        Empty when the copy adds nothing: all of it is on the page word for
+        word, or what differs is a word here and there.
+        """
+        own, origin = skeleton(text)
+        if f" {own} " in self._skeleton:
+            return ""
+        spans = [(m.start(), m.end()) for m in re.finditer(r"\S+", own)]
+        words = [own[a:b] for a, b in spans]
+        if self._shingles is None:
+            self._shingles = set(_shingles(self._skeleton.split()))
+        seen = [False] * len(words)
+        for i, shingle in enumerate(_shingles(words)):
+            if shingle in self._shingles:
+                seen[i : i + _SHINGLE] = [True] * _SHINGLE
+        passages: list[str] = []
+        start: int | None = None
+        for i, known in enumerate([*seen, True]):
+            if not known and start is None:
+                start = i
+            elif known and start is not None:
+                if i - start >= _RESIDUE_WORDS:
+                    first, last = origin[spans[start][0]], origin[spans[i - 1][1] - 1]
+                    passages.append(text[first : last + 1])
+                start = None
+        return "\n".join(passages)
 
 
 def _shingles(words: list[str]) -> list[tuple[str, ...]]:

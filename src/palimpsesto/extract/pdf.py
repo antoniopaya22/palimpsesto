@@ -15,6 +15,7 @@ and blind to anything that depends on other objects on the page.
 from __future__ import annotations
 
 import ctypes
+import itertools
 import math
 from dataclasses import dataclass, field, replace
 from typing import Any
@@ -53,7 +54,7 @@ _LAYER_CONTRAST = 48
 # Where text objects sit on top of one another, a change in the pixels cannot
 # be pinned on any of them. Those are settled by rendering again with a few
 # non-overlapping sets of them switched off, at most this many sets per page.
-_ISOLATION_PASSES = 4
+_ISOLATION_PASSES = 12
 # Not worth the extra renders for a couple of stacked accents or subscripts.
 _ISOLATION_MIN_CHARS = 16
 
@@ -73,15 +74,34 @@ _ANNOT_ON_PAGE = {raw.FPDF_ANNOT_FREETEXT}
 # read. Short runs are left alone; a couple of narrow glyphs prove nothing.
 _SQUEEZED_ADVANCE = 0.25
 _SQUEEZED_MIN_CHARS = 6
+# Letters printed on top of one another leave a smear that nobody reads, at
+# any type size. A letter counts as printed over the one before when their
+# boxes share this much of the smaller one and the pen moved less than this
+# share of the type size between them (fonts with boxes far wider than their
+# letters overlap a lot while the pen moves on), and a run of this many is not
+# an accent on its letter or a word struck twice for weight.
+_OVERPRINT_SHARE = 0.5
+_OVERPRINT_STEP = 0.45
+_OVERPRINT_RUN = 8
+_OVERPRINT_MEMBERS = 0.8
+# A line of which only a strip is painted, the rest clipped away or covered,
+# leaves ink and cannot be read either: ink in less than this share of the
+# rows its letters span.
+_SLIVER_ROWS = 0.2
+_SLIVER_MIN_ROWS = 8
 
 # pdfium returns no characters for text set below about a thousandth of a
 # point, and other extractors do: LaTeXiT stores the source of an equation that
 # way in the figures it makes, and a prompt can be stored the same way. Text
 # objects under this size are enlarged while the page's text is read.
 _MINUTE_SIZE = 0.01
+# Newer builds of pdfium can change the size of a text object in memory.
+_SET_FONT_SIZE: Any = getattr(raw, "FPDFTextObj_SetFontSize", None)
 
 #: Technique names the pipeline looks for to decide whether OCR can settle a case.
 TEXT_LAYER = "pdf.text-layer"
+#: Where a finding is, for text inside a form: a drawing placed on the page.
+IN_FORM = "embedded graphic"
 ACTUAL_TEXT = "pdf.actual-text"
 
 _METADATA_KEYS = ("Title", "Author", "Subject", "Keywords", "Creator", "Producer")
@@ -109,6 +129,11 @@ class _TextObject:
     #: Too small for pdfium to return its text; read enlarged, and its box is
     #: not where the text is.
     minute: bool = False
+    #: Its letters are printed on top of one another.
+    overprinted: bool = False
+    #: It is part of a form, which is how a drawing made elsewhere is placed
+    #: on a page: the labels of a figure are in one, the text of a page is not.
+    in_form: bool = False
     concealments: tuple[Concealment, ...] = ()
 
     @property
@@ -132,6 +157,7 @@ class _Block:
     concealments: tuple[Concealment, ...]
     codes: list[int] = field(default_factory=list)
     objects: dict[int, _TextObject] = field(default_factory=dict)
+    in_form: bool = False
 
 
 def extract(data: bytes, config: Config) -> Extraction:
@@ -175,16 +201,22 @@ def _page_text(page: pdfium.PdfPage, number: int, config: Config) -> list[Segmen
         finally:
             textpage.close()
     finally:
-        for handle, matrix, _ in enlarged:
+        for handle, matrix, real in enlarged:
+            if real == 0.0:
+                _SET_FONT_SIZE(handle, 0.0)
             raw.FPDFPageObj_SetMatrix(handle, matrix)
     if not objects:
         return []
     sizes = {ctypes.addressof(handle.contents): size for handle, _, size in enlarged}
+    in_forms = {ctypes.addressof(handle.contents) for handle in _text_handles(page, forms=True)}
     for obj in objects:
-        size = sizes.get(ctypes.addressof(obj.handle.contents))
-        if size is not None:
-            obj.minute, obj.size = True, size
+        address = ctypes.addressof(obj.handle.contents)
+        known = sizes.get(address)
+        if known is not None:
+            obj.minute, obj.size = True, known
+        obj.in_form = address in in_forms
 
+    _mark_overprinted(chars)
     objects, beyond = _split_at_page_edge(chars, objects, page.get_bbox())
     if config.pdf.render:
         _judge_by_rendering(page, objects, config.visibility, config.pdf.render_scale)
@@ -233,6 +265,74 @@ def _read_chars(textpage: pdfium.PdfTextPage) -> tuple[list[_Char], list[_TextOb
 
     objects = [o for o in by_address.values() if o.printable and o.left <= o.right]
     return chars, objects
+
+
+def _mark_overprinted(chars: list[_Char]) -> None:
+    """Find the objects whose letters are printed on top of one another.
+
+    Letters are taken in the order of the file, across objects: a smear can
+    be set a glyph to an object as easily as in one.
+    """
+    placed: list[_Char] = []
+    for char in chars:
+        if char.box is None or char.owner is None or char.owner.minute:
+            continue
+        if placed and placed[-1].box == char.box and placed[-1].owner is char.owner:
+            # One glyph that stands for several letters, like the name of an
+            # icon or a ligature: the letters share its box exactly.
+            continue
+        placed.append(char)
+    piled: dict[int, int] = {}
+    owners: dict[int, _TextObject] = {}
+    run: list[_Char] = []
+
+    def settle() -> None:
+        if len(run) >= _OVERPRINT_RUN:
+            for char in run:
+                assert char.owner is not None
+                piled[id(char.owner)] = piled.get(id(char.owner), 0) + 1
+                owners[id(char.owner)] = char.owner
+        run.clear()
+
+    for before, after in itertools.pairwise(placed):
+        assert before.box is not None and after.box is not None
+        assert after.owner is not None
+        # From corner to corner as well as from centre to centre: a comma
+        # has a small box in the corner of the square it is set in.
+        step = min(
+            math.dist(_centre(before.box), _centre(after.box)),
+            math.dist(before.box[:2], after.box[:2]),
+        )
+        if (
+            _shared(before.box, after.box) >= _OVERPRINT_SHARE
+            and step < _OVERPRINT_STEP * after.owner.size
+        ):
+            if not run:
+                run.append(before)
+            run.append(after)
+        else:
+            settle()
+    settle()
+    for key, count in piled.items():
+        if count >= _OVERPRINT_MEMBERS * owners[key].printable:
+            owners[key].overprinted = True
+
+
+def _centre(box: Box) -> tuple[float, float]:
+    return (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+
+
+def _shared(first: Box, second: Box) -> float:
+    """Share of the smaller of two boxes that lies inside the other."""
+    width = min(first[2], second[2]) - max(first[0], second[0])
+    height = min(first[3], second[3]) - max(first[1], second[1])
+    smaller = min(
+        (first[2] - first[0]) * (first[3] - first[1]),
+        (second[2] - second[0]) * (second[3] - second[1]),
+    )
+    if width <= 0 or height <= 0 or smaller <= 0:
+        return 0.0
+    return width * height / smaller
 
 
 def _split_at_page_edge(
@@ -432,6 +532,13 @@ def _judge_by_rendering(
                 unsettled.append((obj, rect))
         elif strong == 0 and not already_hidden:
             found.append(_LOW_CONTRAST)
+        elif (
+            attributable
+            and not already_hidden
+            and obj.printable >= _SQUEEZED_MIN_CHARS
+            and _ink_rows(patch > cfg.min_contrast, alone, obj.angle) < _SLIVER_ROWS
+        ):
+            found.append(_SLIVER)
         obj.concealments = tuple(found)
 
     if sum(obj.printable for obj, _ in unsettled) >= _ISOLATION_MIN_CHARS:
@@ -455,8 +562,10 @@ def _isolate(
 
     Objects that fit in no set are switched off together in one last render.
     Where nothing changes in the box of one of them, none of them leaves ink
-    there and that one is hidden; where something changes it may be another's,
-    and the object keeps the benefit of the doubt.
+    there and that one is hidden. Where something changes it may be another's:
+    such an object lies under so much other text that the renders ran out
+    before its ink could be told from theirs, and it is marked as buried,
+    which is short of hidden and short of seen.
     """
     passes: list[tuple[np.ndarray, list[tuple[_TextObject, Rect]]]] = []
     left_over: list[tuple[_TextObject, Rect]] = []
@@ -492,6 +601,22 @@ def _isolate(
             patch = delta[y0:y1, x0:x1]
             if int((patch > cfg.min_contrast).sum()) <= patch.size // 500:
                 obj.concealments = (*obj.concealments, _NO_INK)
+            else:
+                obj.concealments = (*obj.concealments, _BURIED)
+
+
+def _ink_rows(ink: np.ndarray, own: np.ndarray, angle: float) -> float:
+    """Share of the rows a line of text spans in which it leaves any ink.
+
+    Rows are counted across the direction of writing, and only where the
+    pixels are the object's own. 1.0 when the box is too low to say.
+    """
+    if abs(math.sin(angle)) >= 0.5:
+        ink, own = ink.T, own.T
+    spanned = own.any(axis=1)
+    if int(spanned.sum()) < _SLIVER_MIN_ROWS:
+        return 1.0
+    return float((ink & own).any(axis=1).sum()) / float(spanned.sum())
 
 
 def _difference(first: np.ndarray, second: np.ndarray) -> np.ndarray:
@@ -516,6 +641,16 @@ _NO_INK = Concealment(
     "pdf.no-ink",
     Visibility.HIDDEN,
     "leaves no mark on the rendered page (covered, clipped or in a layer that is off)",
+)
+_SLIVER = Concealment(
+    "pdf.sliver",
+    Visibility.HIDDEN,
+    "only a strip of the line is painted; the rest is clipped away or covered",
+)
+_BURIED = Concealment(
+    "pdf.buried",
+    Visibility.OBSCURED,
+    "under so many other text objects that its ink could not be told from theirs",
 )
 _LOW_CONTRAST = Concealment(
     "pdf.low-contrast", Visibility.OBSCURED, "barely distinguishable from the background"
@@ -563,7 +698,13 @@ def _attribute_concealments(obj: _TextObject, cfg: VisibilityConfig) -> list[Con
         found.append(Concealment("pdf.small-font", Visibility.OBSCURED, f"{obj.size:.1f} pt font"))
     if abs(abs(obj.angle) - math.pi) < 0.2:
         found.append(Concealment("pdf.upside-down", Visibility.OBSCURED, "rotated 180 degrees"))
-    if not found and obj.printable >= _SQUEEZED_MIN_CHARS:
+    if obj.overprinted:
+        found.append(
+            Concealment(
+                "pdf.squeezed", Visibility.HIDDEN, "its letters are printed on top of one another"
+            )
+        )
+    elif not found and obj.printable >= _SQUEEZED_MIN_CHARS:
         # Horizontal scaling (Tz) or a degenerate text matrix: the font size is
         # an ordinary one, and a whole sentence takes up the room of a letter.
         upright = abs(math.sin(obj.angle)) < 0.5
@@ -623,7 +764,8 @@ def _enlarge_minute_text(page: pdfium.PdfPage) -> list[tuple[Any, Any, float]]:
 
     Returns each object changed with the matrix to put back and its real size
     in points. The size is the font size times the vertical scale of the
-    object's matrix and of the forms it is in.
+    object's matrix and of the forms it is in. An object set at a size of
+    zero is given a size instead, and comes back with a size of zero.
     """
     changed: list[tuple[Any, Any, float]] = []
     size = ctypes.c_float()
@@ -647,7 +789,19 @@ def _enlarge_minute_text(page: pdfium.PdfPage) -> list[tuple[Any, Any, float]]:
             if not raw.FPDFTextObj_GetFontSize(obj, size):
                 continue
             real = abs(size.value) * own
-            if not 0.0 < real < _MINUTE_SIZE:
+            if real >= _MINUTE_SIZE:
+                continue
+            if size.value == 0.0:
+                # A size of exactly zero, which no matrix enlarges. Other
+                # extractors return this text all the same.
+                if not (own > 0.0 and _SET_FONT_SIZE and _SET_FONT_SIZE(obj, 1.0 / own)):
+                    continue
+                # Setting the matrix again is what makes pdfium work out
+                # where the text now is.
+                raw.FPDFPageObj_SetMatrix(obj, matrix)
+                changed.append((obj, matrix, 0.0))
+                continue
+            if real == 0.0:
                 continue
             grow = 1.0 / real
             larger = raw.FS_MATRIX(
@@ -665,8 +819,11 @@ def _enlarge_minute_text(page: pdfium.PdfPage) -> list[tuple[Any, Any, float]]:
     return changed
 
 
-def _text_handles(page: pdfium.PdfPage) -> list[Any]:
-    """Every text object of the page, including those inside forms."""
+def _text_handles(page: pdfium.PdfPage, *, forms: bool = False) -> list[Any]:
+    """Every text object of the page, including those inside forms.
+
+    With `forms`, only those inside forms.
+    """
     found: list[Any] = []
 
     def walk(container: Any, count: Any, get: Any, depth: int) -> None:
@@ -674,7 +831,8 @@ def _text_handles(page: pdfium.PdfPage) -> list[Any]:
             obj = get(container, i)
             kind = raw.FPDFPageObj_GetType(obj)
             if kind == raw.FPDF_PAGEOBJ_TEXT:
-                found.append(obj)
+                if depth or not forms:
+                    found.append(obj)
             elif kind == raw.FPDF_PAGEOBJ_FORM and depth < _FORM_DEPTH_LIMIT:
                 walk(obj, raw.FPDFFormObj_CountObjects, raw.FPDFFormObj_GetObject, depth + 1)
 
@@ -788,8 +946,12 @@ def _build_segments(chars: list[_Char], page: int) -> list[Segment]:
             visible.append(char.code)
             continue
         key = tuple(c.technique for c in concealments)
-        if current is None or tuple(c.technique for c in current.concealments) != key:
-            current = _Block(concealments)
+        if (
+            current is None
+            or tuple(c.technique for c in current.concealments) != key
+            or current.in_form != char.owner.in_form
+        ):
+            current = _Block(concealments, in_form=char.owner.in_form)
             blocks.append(current)
             # Keep the visible text from running two words together across the gap.
             visible.append(0x20)
@@ -811,7 +973,8 @@ def _build_segments(chars: list[_Char], page: int) -> list[Segment]:
             max(o.right for o in members),
             max(o.top for o in members),
         )
-        segments.append(Segment(text, Location(page=page, bbox=bbox), block.concealments))
+        ref = IN_FORM if block.in_form else None
+        segments.append(Segment(text, Location(page=page, bbox=bbox, ref=ref), block.concealments))
     return segments
 
 

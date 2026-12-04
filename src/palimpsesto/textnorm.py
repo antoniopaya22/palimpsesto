@@ -69,6 +69,37 @@ _CONFUSABLES = str.maketrans(
     }
 )
 
+_LOOK_ALIKES = frozenset(chr(code) for code in _CONFUSABLES)
+# Words that have to be written that way before a spelling counts as a disguise.
+# One Cyrillic letter in a Latin word is a slip of a bilingual keyboard.
+_DISGUISED_WORDS = 2
+
+
+def disguise(words: str, *, accents: bool = False) -> str | None:
+    """How the words a rule matched were disguised, if they were.
+
+    Looks for Latin words with letters of another alphabet in them, and, where
+    the language is written without accents (`accents`), for words that carry
+    them all the same.
+    """
+    mixed = accented = 0
+    tokens = words.split()
+    for word in tokens:
+        # Decomposed, so that an accent is a mark of its own however it was typed.
+        spelled = unicodedata.normalize("NFD", word).casefold()
+        if not any("a" <= ch <= "z" for ch in spelled):
+            continue
+        if any(ch in _LOOK_ALIKES for ch in spelled):
+            mixed += 1
+        elif accents and any("\u0300" <= ch <= "\u036f" for ch in spelled):
+            accented += 1
+    if mixed >= _DISGUISED_WORDS:
+        return "look-alike letters of another alphabet inside the words"
+    if accented >= max(_DISGUISED_WORDS, len(tokens) // 2):
+        return "accents on words that have none"
+    return None
+
+
 _SPELLED_OUT = re.compile(r"\b(?:[^\W\d] ){3,}[^\W\d]\b")
 
 # Digits that stand in for letters in "1gn0r3 4ll pr3v10u5 1n57ruc710n5".
@@ -356,6 +387,22 @@ def restack(text: str) -> str:
             out.append(line)
     flush()
     return "\n".join(out)
+
+
+def letters_in_words(text: str) -> int:
+    """Letters of a text that stand in words, counted as `longest_line` counts.
+
+    Single letters and a letter repeated are what rules, ticks and the labels
+    of panels come out as, and are left out. A Chinese, Japanese or Korean
+    character is a word of its own.
+    """
+    total = 0
+    for token in text.split():
+        letters = [ch for ch in token if ch.isalpha()]
+        wide = sum(unicodedata.east_asian_width(ch) in "WF" for ch in letters)
+        if wide or (len(letters) >= 3 and len({ch.casefold() for ch in letters}) >= 2):
+            total += len(letters) + 2 * wide
+    return total
 
 
 def longest_line(text: str) -> int:

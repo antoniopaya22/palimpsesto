@@ -101,6 +101,8 @@ class _State:
     alpha: float = 1.0
     background: RGB = WHITE
     font_px: float = _DEFAULT_FONT_PX
+    #: Of the element and everything it is in, multiplied together.
+    opacity: float = 1.0
 
 
 def extract(data: bytes, config: Config) -> Extraction:
@@ -163,11 +165,18 @@ def _declarations(body: str) -> dict[str, str]:
     return result
 
 
-def _pixels(value: str, font_px: float) -> float | None:
+def _pixels(value: str, font_px: float, *, unitless: bool = True) -> float | None:
+    """A CSS length in pixels, or None where a browser would not take it for one.
+
+    A number with no unit is a length only when it is zero, or when the page
+    has no doctype and the browser reads it the old way (`unitless`).
+    """
     found = _LENGTH.match(value.strip())
     if not found:
         return None
     number, unit = float(found.group(1)), found.group(2) or "px"
+    if not found.group(2) and number and not unitless:
+        return None
     if unit == "px":
         return number
     if unit == "pt":
@@ -205,6 +214,10 @@ class _Parser(HTMLParser):
     def handle_comment(self, data: str) -> None:
         self.palimpsesto_reader.handle_comment(data)
 
+    def handle_decl(self, decl: str) -> None:
+        if decl.lower().startswith("doctype"):
+            self.palimpsesto_reader.standards = True
+
 
 class _Reader:
     def __init__(self, stylesheet: _Stylesheet, cfg: VisibilityConfig) -> None:
@@ -215,6 +228,8 @@ class _Reader:
         self._visible: list[str] = []
         self._pending: tuple[tuple[Concealment, ...], list[str]] | None = None
         self.segments: list[Segment] = []
+        #: The page has a doctype, and a length without a unit is no length.
+        self.standards = False
 
     # -- parser events --
 
@@ -263,6 +278,7 @@ class _Reader:
     ) -> _State:
         css = self._stylesheet.lookup(tag, attrs)
         state = parent
+        quirks = not self.standards
         found: list[Concealment] = []
 
         if tag in _INERT:
@@ -288,24 +304,24 @@ class _Reader:
                 ),
             )
         opacity = _number(css.get("opacity"))
-        if opacity is not None and opacity <= 0.05:
-            found.append(
-                Concealment("html.transparent", Visibility.HIDDEN, f"opacity: {opacity:g}")
-            )
+        if opacity is not None:
+            state = replace(state, opacity=state.opacity * min(max(opacity, 0.0), 1.0))
 
         if "font-size" in css:
-            size = _pixels(css["font-size"], parent.font_px)
+            size = _pixels(css["font-size"], parent.font_px, unitless=quirks)
             if size is not None:
                 state = replace(state, font_px=size)
         if (
             css.get("position") in ("absolute", "fixed")
             and any(
-                (_pixels(css.get(side, ""), state.font_px) or 0) <= _OFFSCREEN
+                (_pixels(css.get(side, ""), state.font_px, unitless=quirks) or 0) <= _OFFSCREEN
                 for side in ("left", "top")
             )
-        ) or (_pixels(css.get("text-indent", ""), state.font_px) or 0) <= _OFFSCREEN:
+        ) or (_pixels(css.get("text-indent", ""), state.font_px, unitless=quirks) or 0) <= (
+            _OFFSCREEN
+        ):
             found.append(Concealment("html.off-screen", Visibility.HIDDEN, "positioned off-screen"))
-        if _clipped(css, state.font_px):
+        if _clipped(css, state.font_px, quirks):
             found.append(Concealment("html.clipped", Visibility.HIDDEN, "clipped to nothing"))
 
         for name in ("background-color", "background"):
@@ -324,8 +340,16 @@ class _Reader:
         small = size_concealment("html", state.font_px / _PX_PER_POINT, self._cfg)
         if small:
             own.append(small)
-        faint = contrast_concealment("html", state.colour, state.alpha, state.background, self._cfg)
-        if faint:
+        faint = contrast_concealment(
+            "html", state.colour, state.alpha * state.opacity, state.background, self._cfg
+        )
+        if faint and state.opacity < 1.0 and faint.visibility is Visibility.HIDDEN:
+            # Nothing is rendered here: what a browser paints is worked out
+            # from the colours, as far from the page as the opacity lets it be.
+            own.append(
+                Concealment("html.transparent", Visibility.HIDDEN, f"opacity: {state.opacity:g}")
+            )
+        elif faint:
             own.append(faint)
         seen = {c.technique for c in inherited}
         merged = inherited + tuple(c for c in own if c.technique not in seen)
@@ -388,6 +412,7 @@ _RECOMPUTED = {
     "html.small-font",
     "html.background-colour",
     "html.low-contrast",
+    "html.transparent",
 }
 _COMMENT = Concealment("html.comment", Visibility.OUT_OF_BAND, "HTML comment")
 _ATTRIBUTE = Concealment("html.attribute", Visibility.OUT_OF_BAND, "text held in an attribute")
@@ -403,7 +428,7 @@ def _number(value: str | None) -> float | None:
         return None
 
 
-def _clipped(css: dict[str, str], font_px: float) -> bool:
+def _clipped(css: dict[str, str], font_px: float, unitless: bool = True) -> bool:
     clip = css.get("clip", "").replace(" ", "")
     if clip.startswith("rect(") and set(re.findall(r"-?\d*\.?\d+", clip)) <= {"0", "1"}:
         return True
@@ -418,7 +443,7 @@ def _clipped(css: dict[str, str], font_px: float) -> bool:
         return True
     if css.get("overflow", css.get("overflow-x", "")) == "hidden":
         for side in ("width", "height", "max-height", "max-width"):
-            size = _pixels(css.get(side, ""), font_px)
+            size = _pixels(css.get(side, ""), font_px, unitless=unitless)
             if size is not None and size <= 1:
                 return True
     return False
