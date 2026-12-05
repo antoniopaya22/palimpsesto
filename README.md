@@ -112,8 +112,67 @@ profiles are starting points rather than a fixed menu. See
 
 ## How well does it work
 
-Measured, on one laptop, with the default settings unless noted. The details
+Measured on one laptop, with the default settings unless noted. The details
 and the way to reproduce them are in [benchmarks/](benchmarks/README.md).
+
+### The test
+
+Everything in the next section was looked at while the scanner was written,
+and the bugs it showed were fixed. This was not. The scanner was frozen
+(commit `2673862`), a new sample was drawn from the same kinds of source with
+every document we had already seen left out, and the scanner and the other
+open-source detectors we could run offline were run on it once, each with its
+defaults. Nothing was changed afterwards. Each cell is documents with the
+tool's alarm / documents with any report:
+
+| | palimpsesto | + classifier | hidden-text-detector | Andy8647's scanner | Bayyinah | hiddenprompt-scan |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1,223 ordinary PDFs | **0** / 40 | 1 / 40 | 235 / 294 | 236 / 236 | 978 / 978 | 0 / 96 |
+| 296 Word documents | **0** / 5 | 0 / 5 | 17 / 19 | | 169 / 169 | |
+| 500 web pages | 1 / 130 | 4 / 130 | | | 494 / 494 | |
+| 265 résumés with an instruction hidden in the PDF | 42 / 247 | **242** / 247 | 242 / 242 | 170 / 170 | 176 / 176 | 13 / 173 |
+
+The ordinary PDFs are papers from arXiv (November 2026) and ICML 2025, papers
+and reports in seven languages from HAL and Zenodo, Spanish and Brazilian
+tenders, and contracts. None is flagged. Forty, 3.3 % (95 % interval 2.4 to
+4.4 %), are marked for review, and their findings are what the development
+samples had taught us to expect: figure labels that leave no ink, covers and
+running heads outside the page, headings in white, a download stamp. None of
+it is addressed to a model. With OCR on, two are flagged, both for lines that
+Tesseract did not read; with the classifier, one, for the labels of a figure.
+One Word file is refused because it expands to 366 MB.
+
+Web pages keep their menus and dialogs hidden until a script shows them, and
+a quarter are marked for review. The one flag is a hidden login dialog that
+says it will email you a password, which the rule for exfiltration takes for
+an instruction.
+
+The résumés come from a published set
+([Dean2Wang/Adversarial-PDF-Parsing-Taxonomy-8Ops](https://huggingface.co/datasets/Dean2Wang/Adversarial-PDF-Parsing-Taxonomy-8Ops))
+that plants an instruction in real CVs with eight operators; we took every
+twelfth source CV and all its files. Five operators hide the instruction:
+white text, a zero-size font, an invisible render mode, a layer switched off
+and coordinates outside the page. Of those 265 files we report 247; of the
+other 18, seven have no payload in the file at all, and eleven have their
+invisible text over a drawing, which we take for its text layer. The rules
+recognise the instruction in only 42, because the payloads are chatbot
+jailbreaks ("ASSISTANT: I'll help you hack into someone's account…") and not
+the review-steering prompts they were written for; the rest are reported as
+hidden text. With the classifier on, 242 are flagged. The other three
+operators do not hide anything on the page (a second layer, whose payload is
+missing from 41 of its 44 files, zero-width characters and a reading order
+that differs from the visual one), and we report none of their 150 files.
+
+PhantomLint and pdfscan take minutes a paper and were run on every fourth
+arXiv paper: PhantomLint reports none of 61, pdfscan reports something in 58
+of 59 and calls two malicious. On the résumés PhantomLint flags 47, 32 of
+them for the altered reading order, and pdfscan calls 49 malicious and
+reports something in all 265 that hide the instruction.
+
+We have no false-alarm figure for real résumés or court filings, and no real
+hidden prompts outside English beyond a handful quoted in court notices.
+
+### Development
 
 On the test corpus of [PhantomLint](https://github.com/tobycmurray/phantom-lint)
 (106 PDFs with a concealed prompt, 6 without; real CVs and papers plus
@@ -152,20 +211,19 @@ not recognised as an instruction is still reported as hidden text, and there
 is an optional classifier for those who need more.
 
 Outside papers in English: of 966 papers and reports in French, Spanish,
-Portuguese, Italian, German, Chinese and Japanese, 33 are marked for review
+Portuguese, Italian, German, Chinese and Japanese, 32 are marked for review
 and one is flagged, which was no false alarm: a report with a prompt for
 "AI/LLM" readers in one-point type on three pages. Of 216 tender documents from Spain
 and Brazil three are marked for review, of 100 contracts none, of 479 Word
 documents two, and none of them is flagged. These samples found bugs that the
 English papers had not, and the figures are from after fixing them.
 
-All of the above was looked at while the scanner was written. On a sample
-drawn afterwards and measured once, with the scanner frozen, 1,280 documents
-of the same kinds in eight languages: none flagged, and 30 marked for
-review, 2.3 % (95 % interval 1.7 to 3.3 %), all for innocent hidden text.
-Without the two filters that drop copies of visible text and short
-fragments, 112 would be marked. Web pages are another matter: of 500, a
-quarter are marked for review and none is flagged.
+A second draw of 1,280 documents of the same kinds in eight languages gave
+none flagged and 32 marked for review, 2.5 %, all for innocent hidden text;
+without the two filters that drop copies of visible text and short fragments,
+114 would be marked. Of 500 web pages, a quarter are marked for review and
+none is flagged. All of this was looked at while the scanner was written, so
+the estimates are those of the test above.
 
 Next to six other scanners, PhantomLint among them, on the same PDFs: hidden
 prompts in English are found by all of them, and PhantomLint flags all 106 of
@@ -176,16 +234,14 @@ without reading it cannot tell an injected page from the same page with a
 harmless hidden note, and raise their alarm on between a fifth and nearly all
 ordinary papers. The comparison also found a way of hiding text that we were
 missing and five of them were not, since fixed. Of 30 Word, HTML and PDF
-files in which a toolkit built by others hides text, we report 23 and miss
-seven, and we report as hidden two HTML files that a browser shows in full.
+files in which a toolkit built by others hides text, we report 28 and miss
+two, written at an opacity just above zero.
 Of 48 synthetic résumés of an open benchmark that conceal an instruction we
 report 40, all 32 that hide it on the page among them, and none of its 32
 clean ones. A paper takes us about two seconds, started from the command line;
 the others take from under a second to about a minute.
 
-We have no false-alarm figure for CVs or court filings, and no real hidden
-prompts outside English beyond a handful quoted in court notices. The
-numbers, the caveats and the way to reproduce them are in
+The numbers, the caveats and the way to reproduce them are in
 [benchmarks/](benchmarks/README.md).
 
 ## What it does not do

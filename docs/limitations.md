@@ -192,14 +192,15 @@ hidden. Of 1,074 papers from arXiv and ICML, 30 came out as `review` for this
 reason, one in 36, and none as `flagged` (see
 [the benchmarks](../benchmarks/README.md)). That is for machine learning
 papers and their neighbours, in English, made with LaTeX. Papers and reports
-in six other languages come out the same, 33 of 966; of 216 tender documents
+in six other languages come out the same, 32 of 966; of 216 tender documents
 from Spain and Brazil three did, of 100 contracts none, and of 479 Word
 documents two. Those samples also found bugs, which were fixed before the
 count, so the figures flatter us. The figure to go by is from a sample drawn
-after the scanner was frozen and measured once: of 1,280 documents of the
-same kinds none was flagged and 30 came out as `review`, 2.3 % (1.7 to
-3.3 %), or 112 with the copy filter and the length floor switched off. For
-CVs and court filings we have none.
+after the scanner was frozen and measured once: of 1,518 documents of the
+same kinds none was flagged and 45 came out as `review`, 3.0 % (2.2 to
+3.9 %), or 164 with the copy filter and the length floor switched off, among
+them one recent arXiv paper in seven. For court filings, and for CVs without
+an attack in them, we have none.
 
 ## Instructions that are not recognised
 
@@ -348,11 +349,11 @@ grey 32 away from white, are not reported. A person who looks for them can
 read both; a person who does not will not notice either. Only the 3:1 line
 has an outside reference; the others are our judgement, and no study with
 readers was run. `report.obscured_text = "medium"` reports pale or minute
-text that is not an instruction as well, which marked 77 of 1,280 ordinary
-documents where the default marks 30. `small_font_size`, `legible_contrast`
+text that is not an instruction as well, which marked 105 of 1,518 ordinary
+documents where the default marks 45. `small_font_size`, `legible_contrast`
 and `min_contrast` move the line. Moved one at a time on 395 ordinary
 documents, the two contrast settings marked the same eight at their first
-values of 12 and 48, two more with `min_contrast = 48` and one more with
+values of 12 and 48, or one more, two more with `min_contrast = 48` and one more with
 `legible_contrast = 137`, and `small_font_size = 8` marked three more; `benchmarks/README.md` has that
 table and the grid of sizes and shades. If pale or small instructions are
 your worry, stricter values are cheap to try on your own documents.
