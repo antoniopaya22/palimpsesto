@@ -91,6 +91,8 @@ Needs the `ocr` extra and a Tesseract installation.
 | `languages` | `[]` | Tesseract language codes. Empty means: derive them from `languages`, using whichever of those are installed. Packs for other scripts than Latin are used on the pages that have that script. |
 | `scope` | `"suspicious"` | `suspicious` checks only text that already looks like an instruction. `all` looks for every line of visible text on the rendered page and reports the ones that are not there; it reads every page, so it is much slower. Words in unaccented Latin letters are compared, and runs of Chinese or Japanese when the language pack is there. |
 | `dpi` | `200` | Resolution of the page images given to Tesseract. |
+| `library` | `true` | Read through the Tesseract library loaded in the process, which saves starting the `tesseract` command, writing an image file and loading the language data for every image. It is used only when it is of the same version as the command, with the same page segmentation, and reads the same text; otherwise, or with `false`, the command is run. Loading it sets `OMP_THREAD_LIMIT=1` in the process unless it is set already: Tesseract's own threads gain nothing measurable on a page and, with several pages read at once, would fill the machine many times over. |
+| `workers` | `0` | With `scope = "all"`, how many pages are read at once, each in a thread of its own; `0` is one per processor, up to four. Each thread holds its own copy of the language data, some 200 MB with every bundled pack. Pages are rendered one at a time and the result is the same as reading them one by one. Only the library reads in parallel. |
 
 ### `[intent]`
 

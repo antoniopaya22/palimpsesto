@@ -3,8 +3,12 @@
 from __future__ import annotations
 
 import argparse
+import multiprocessing
+import os
 import sys
 import tomllib
+from collections.abc import Iterator
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +22,7 @@ from palimpsesto.intent.lexicon import (
     bundled_lexicons,
     parse_lexicon,
 )
+from palimpsesto.model import Report
 from palimpsesto.pipeline import Scanner
 from palimpsesto.report import RENDERERS
 
@@ -53,6 +58,14 @@ def _parser() -> argparse.ArgumentParser:
         "-f", "--format", choices=sorted(RENDERERS), default="text", help="report format"
     )
     scan.add_argument("-o", "--output", type=Path, help="write the report here instead of stdout")
+    scan.add_argument(
+        "-j",
+        "--jobs",
+        type=int,
+        default=1,
+        metavar="N",
+        help="documents scanned at once, each in a process of its own; 0 is one per processor",
+    )
     _config_options(scan)
     scan.set_defaults(run=_scan)
 
@@ -119,15 +132,19 @@ def _load(args: argparse.Namespace) -> Config:
 
 
 def _scan(args: argparse.Namespace) -> int:
-    scanner = Scanner(_load(args))
+    if args.jobs < 0:
+        print("palimpsesto: --jobs must be 0 or more", file=sys.stderr)
+        return EXIT_ERROR
+    config = _load(args)
+    jobs = min(args.jobs or (os.cpu_count() or 1), len(args.paths))
     reports = []
     errors = 0
-    for path in args.paths:
-        try:
-            reports.append(scanner.scan(path))
-        except (ExtractionError, OSError) as exc:
+    for path, outcome in _scan_all(config, args.paths, jobs):
+        if isinstance(outcome, Report):
+            reports.append(outcome)
+        else:
             errors += 1
-            print(f"palimpsesto: {path}: {exc}", file=sys.stderr)
+            print(f"palimpsesto: {path}: {outcome}", file=sys.stderr)
 
     if reports:
         rendered = RENDERERS[args.format](reports)
@@ -138,6 +155,46 @@ def _scan(args: argparse.Namespace) -> int:
     if errors:
         return EXIT_ERROR
     return EXIT_FLAGGED if any(r.verdict == "flagged" for r in reports) else EXIT_OK
+
+
+def _scan_all(config: Config, paths: list[Path], jobs: int) -> Iterator[tuple[Path, Report | str]]:
+    """Each path with its report, or with what went wrong, in the order given."""
+    if jobs <= 1:
+        scanner = Scanner(config)
+        for path in paths:
+            yield path, _scan_one(scanner, path)
+        return
+    # A fresh interpreter for each worker: a fork would share the state of
+    # libraries that do not expect it, such as PDFium's or a model's.
+    context = multiprocessing.get_context("spawn")
+    with ProcessPoolExecutor(jobs, context, initializer=_start_worker, initargs=(config,)) as pool:
+        yield from zip(paths, pool.map(_scan_in_worker, paths), strict=True)
+
+
+def _scan_one(scanner: Scanner, path: Path) -> Report | str:
+    try:
+        return scanner.scan(path)
+    except (ExtractionError, OSError) as exc:
+        return str(exc)
+
+
+_worker: Scanner | Exception | None = None
+
+
+def _start_worker(config: Config) -> None:
+    global _worker
+    try:
+        _worker = Scanner(config)
+    except Exception as exc:
+        _worker = exc
+
+
+def _scan_in_worker(path: Path) -> Report | str:
+    # A detector that cannot start is reported as it is without workers.
+    if isinstance(_worker, Exception):
+        raise _worker
+    assert _worker is not None
+    return _scan_one(_worker, path)
 
 
 def _serve(args: argparse.Namespace) -> int:

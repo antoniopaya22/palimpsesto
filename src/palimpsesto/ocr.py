@@ -10,8 +10,16 @@ text that already looks like an instruction.
 
 from __future__ import annotations
 
+import atexit
+import ctypes
+import ctypes.util
+import os
 import shutil
+import threading
 import unicodedata
+from collections import deque
+from collections.abc import Iterable
+from concurrent.futures import Future, ThreadPoolExecutor
 from typing import Any
 
 from palimpsesto.config import OcrConfig
@@ -89,6 +97,125 @@ _MAX_PIXELS = 60_000_000
 
 Box = tuple[float, float, float, float]
 
+# Pages read at once when `ocr.workers` is 0. Each thread holds the language
+# data of its own engines, some 200 MB with every bundled pack.
+_DEFAULT_WORKERS = 4
+
+# Tesseract's page segmentation mode 3, fully automatic: what the `tesseract`
+# command uses, where the library on its own would read a single block.
+_PSM_AUTO = 3
+
+
+class _Library:
+    """Tesseract called in this process, through its C API.
+
+    The same library the `tesseract` command runs, given the same image and
+    the same page segmentation, reads the same text; what is saved is a
+    process, a PNG file and loading the language data, for every image. Each
+    thread keeps engines of its own, one for each set of language packs, so
+    that pages can be read side by side.
+    """
+
+    def __init__(self, path: str) -> None:
+        lib = ctypes.CDLL(path)
+        lib.TessVersion.restype = ctypes.c_char_p
+        lib.TessBaseAPICreate.restype = ctypes.c_void_p
+        lib.TessBaseAPIInit3.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p]
+        lib.TessBaseAPISetPageSegMode.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        lib.TessBaseAPISetVariable.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p]
+        lib.TessBaseAPISetImage.argtypes = [
+            ctypes.c_void_p,
+            ctypes.c_char_p,
+            ctypes.c_int,
+            ctypes.c_int,
+            ctypes.c_int,
+            ctypes.c_int,
+        ]
+        lib.TessBaseAPIGetUTF8Text.argtypes = [ctypes.c_void_p]
+        lib.TessBaseAPIGetUTF8Text.restype = ctypes.c_void_p
+        lib.TessDeleteText.argtypes = [ctypes.c_void_p]
+        lib.TessBaseAPIEnd.argtypes = [ctypes.c_void_p]
+        lib.TessBaseAPIDelete.argtypes = [ctypes.c_void_p]
+        self._lib = lib
+        self.version = (lib.TessVersion() or b"").decode("ascii", "replace")
+        self._local = threading.local()
+        self._engines: list[int] = []
+        self._lock = threading.Lock()
+        atexit.register(self._close)
+
+    def _engine(self, languages: str) -> int:
+        engines: dict[str, int] | None = getattr(self._local, "engines", None)
+        if engines is None:
+            engines = self._local.engines = {}
+        engine = engines.get(languages)
+        if engine is None:
+            lib = self._lib
+            engine = lib.TessBaseAPICreate()
+            # Tesseract's notes, such as the resolution it estimates, go
+            # nowhere, as they do when the command is run for us.
+            lib.TessBaseAPISetVariable(engine, b"debug_file", os.devnull.encode())
+            if lib.TessBaseAPIInit3(engine, None, languages.encode()) != 0:
+                lib.TessBaseAPIDelete(engine)
+                raise RuntimeError(f"Tesseract could not load the language data for {languages}")
+            lib.TessBaseAPISetPageSegMode(engine, _PSM_AUTO)
+            engines[languages] = engine
+            with self._lock:
+                self._engines.append(engine)
+        return engine
+
+    def read(self, image: Any, languages: str) -> str | None:
+        """The text of a PIL image, or None for an image of a kind not handled here."""
+        depth = {"L": 1, "RGB": 3, "RGBA": 4}.get(image.mode)
+        if depth is None:
+            return None
+        engine = self._engine(languages)
+        lib = self._lib
+        lib.TessBaseAPISetImage(
+            engine, image.tobytes(), image.width, image.height, depth, image.width * depth
+        )
+        text = lib.TessBaseAPIGetUTF8Text(engine)
+        if not text:
+            return ""
+        try:
+            return ctypes.string_at(text).decode("utf-8", "replace")
+        finally:
+            lib.TessDeleteText(text)
+
+    def _close(self) -> None:
+        with self._lock:
+            engines, self._engines = self._engines, []
+        for engine in engines:
+            self._lib.TessBaseAPIEnd(engine)
+            self._lib.TessBaseAPIDelete(engine)
+
+
+_library_lock = threading.Lock()
+_library: dict[str, _Library | None] = {}
+
+
+def _load_library(command_version: str) -> _Library | None:
+    """The Tesseract library, if there is one of the same version as the command."""
+    with _library_lock:
+        if "loaded" not in _library:
+            found = None
+            # Tesseract asks OpenMP for a fixed number of threads in places,
+            # which only this limit, read once when OpenMP is loaded, holds
+            # back. Several pages read at once, each with threads of its own,
+            # would fill the machine many times over; for one page at a time
+            # the threads gain nothing measurable either.
+            os.environ.setdefault("OMP_THREAD_LIMIT", "1")
+            path = ctypes.util.find_library("tesseract")
+            if path is not None:
+                try:
+                    found = _Library(path)
+                except (OSError, AttributeError):
+                    found = None
+            _library["loaded"] = found
+        library = _library["loaded"]
+    if library is None or library.version.split("-")[0] != command_version:
+        return None
+    return library
+
 
 class PageReader:
     """OCR for the pages of one PDF, cached per page."""
@@ -105,6 +232,29 @@ class PageReader:
         self._tesseract: Any = pytesseract
         self._config = config
         self._languages = self._pick_languages(languages)
+        self._library: _Library | None = None
+        if config.library:
+            try:
+                version = str(pytesseract.get_tesseract_version()).split("-")[0]
+            except Exception:
+                version = ""
+            self._library = _load_library(version) if version else None
+        workers = config.workers or min(os.cpu_count() or 1, _DEFAULT_WORKERS)
+        # Pages are read side by side only by the library: one command a page
+        # in parallel would only multiply the processes.
+        self.workers = max(workers, 1) if self._library is not None else 1
+        self._pool: ThreadPoolExecutor | None = None
+        self._pool_lock = threading.Lock()
+
+    def pool(self) -> ThreadPoolExecutor:
+        """The threads that read pages side by side, kept from one document to the next.
+
+        Each thread loads the language data once, into engines of its own.
+        """
+        with self._pool_lock:
+            if self._pool is None:
+                self._pool = ThreadPoolExecutor(self.workers, thread_name_prefix="ocr")
+            return self._pool
 
     def _pick_languages(self, languages: list[str]) -> list[str]:
         installed = set(self._tesseract.get_languages(config=""))
@@ -134,6 +284,10 @@ class PageReader:
         return _packs_for(self._languages, scripts)
 
     def read(self, image: Any, languages: str) -> str:
+        if self._library is not None:
+            text = self._library.read(image, languages)
+            if text is not None:
+                return text
         return str(self._tesseract.image_to_string(image, lang=languages))
 
     @property
@@ -173,6 +327,55 @@ class DocumentReader:
         if share >= enough and where is not None:
             share = _share_missing(wanted, seen | self._read(page, 0, where))
         return share
+
+    def prefetch(self, lines: Iterable[tuple[int, str]]) -> None:
+        """Read beforehand, side by side, the pages `unreadable` will need for `lines`.
+
+        Pages are rendered here, one at a time, and read by as many threads
+        as the reader has workers. Only what is read changes hands: the words
+        of each page are the same as when it is read when first needed.
+        """
+        workers = self._reader.workers
+        if workers <= 1:
+            return
+        pages: list[int] = []
+        for page, line in lines:
+            if (
+                page not in pages
+                and (page, 0, None) not in self._words
+                and self._judged(page, line)
+            ):
+                pages.append(page)
+        if len(pages) <= 1:
+            return
+        pool = self._reader.pool()
+        pending: deque[tuple[tuple[int, int, Box | None], Future[set[str]]]] = deque()
+        try:
+            for page in pages:
+                key = (page, 0, None)
+                image, passes, scripts = self._render(page, 0, None)
+                pending.append((key, pool.submit(self._words_in, image, passes, scripts)))
+                # A few images ahead of the readers, not every page at once.
+                while len(pending) > workers + 1:
+                    done, future = pending.popleft()
+                    self._words[done] = future.result()
+            while pending:
+                done, future = pending.popleft()
+                self._words[done] = future.result()
+        finally:
+            # On an error, wait for what is still being read before the
+            # document is closed.
+            for _, future in pending:
+                future.cancel()
+            for _, future in pending:
+                if not future.cancelled():
+                    future.exception()
+
+    def _judged(self, page: int, line: str) -> bool:
+        """Whether `unreadable` would read the page to judge the line."""
+        words, pairs = self._wanted(page, line)
+        words = [w for w in words if w.isascii()]
+        return len(words) >= _LINE_WORDS or len(pairs) >= _LINE_PAIRS
 
     def unreadable(self, page: int, line: str) -> bool:
         """Whether a line of text is absent from what OCR reads on `page` (1-based).
@@ -242,6 +445,12 @@ class DocumentReader:
         return self._words[key]
 
     def _recognise(self, page: int, turned: int, where: Box | None) -> set[str]:
+        return self._words_in(*self._render(page, turned, where))
+
+    def _render(
+        self, page: int, turned: int, where: Box | None
+    ) -> tuple[Any, list[str], frozenset[str]]:
+        """The image of a page to read, None if there is nothing to read, and how to read it."""
         passes, scripts = self._page_packs(page)
         pdf_page = self._document[page - 1]
         try:
@@ -260,14 +469,19 @@ class DocumentReader:
             width = right - left - crop[0] - crop[2]
             height = top - bottom - crop[1] - crop[3]
             if width <= 0 or height <= 0:
-                return set()
+                return None, passes, scripts
             scale = min(scale, (_MAX_PIXELS / (width * height)) ** 0.5)
             image = pdf_page.render(
                 scale=scale, rotation=turned, crop=crop, may_draw_forms=False
             ).to_pil()
         finally:
             pdf_page.close()
+        return image, passes, scripts
+
+    def _words_in(self, image: Any, passes: list[str], scripts: frozenset[str]) -> set[str]:
         seen: set[str] = set()
+        if image is None:
+            return seen
         for packs in passes:
             read = self._reader.read(image, packs)
             seen.update(skeleton(read)[0].split())

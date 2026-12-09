@@ -277,3 +277,51 @@ def test_prose_of_papers_about_models_is_not_an_instruction() -> None:
         "explain what is the impact of the noise models in your evaluation",
     ):
         assert detector.assess(sentence, concealed=True).score < 0.4, sentence
+
+
+def test_anchors_name_the_words_a_pattern_needs() -> None:
+    import re
+
+    from palimpsesto.intent.lexicon import _anchors
+
+    anchors = _anchors(re.compile(r"(?<!\w)(?:(ignore|forget)( \w+){0,3} previous rules?)(?!\w)"))
+    assert anchors == (
+        frozenset({"ignore", "forget"}),
+        frozenset({"previous"}),
+        frozenset({"rule"}),
+    )
+    # Nothing is known of a pattern that starts with a class of letters.
+    assert _anchors(re.compile(r"(?<!\w)(?:[a-z]+ing)(?!\w)")) is None
+
+
+def test_anchors_skip_only_patterns_that_match_nothing() -> None:
+    from dataclasses import replace as copy
+
+    texts = [
+        text
+        for lexicon in LEXICONS.values()
+        for rule in lexicon.rules
+        for text in (*rule.examples, *rule.counterexamples)
+    ]
+    # Examples of other rules side by side, and run through the respellings.
+    texts += [" ".join(texts[i : i + 3]) for i in range(0, len(texts), 3)]
+    texts += [unleet(skeleton(text)[0]) or text for text in texts]
+    unanchored = LexiconDetector([])
+    unanchored._rules = [copy(rule, anchors=()) for rule in EVERYTHING._rules]
+
+    def found(detector: LexiconDetector, text: str) -> list[tuple[str, int, int, str]]:
+        skel, origin = skeleton(text)
+        return [
+            (m.rule.qualified_id, m.position, m.end, m.matched)
+            for m in detector._find(text, skel, origin, squeezed=False)
+        ]
+
+    assert sum(1 for text in texts if found(EVERYTHING, text)) > len(texts) // 2
+    for text in texts:
+        assert found(EVERYTHING, text) == found(unanchored, text), text
+
+
+def test_every_squeezed_pattern_compiles() -> None:
+    for lexicon in LEXICONS.values():
+        for rule in lexicon.rules:
+            assert len(rule.squeezed) == len(rule.squeezed_sources)

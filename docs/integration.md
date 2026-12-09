@@ -47,7 +47,13 @@ per worker.
 $ palimpsesto scan submission.pdf
 $ palimpsesto scan --format json --output report.json uploads/*.pdf
 $ palimpsesto scan --profile minimal --lang es --lang en oferta.docx
+$ palimpsesto scan --jobs 0 --format json --output report.json uploads/*.pdf
 ```
+
+`--jobs N` scans N documents at once, each in a process of its own; `0` is one
+per processor. The reports are the same as one at a time, in the order the
+files were given. Each process loads the detectors, so with the classifier on
+each holds a copy of the model.
 
 Exit status:
 

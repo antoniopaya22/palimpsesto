@@ -74,6 +74,11 @@ class OcrConfig:
     #: instruction; "all" checks every visible paragraph and is much slower.
     scope: str = "suspicious"
     dpi: int = 200
+    #: Call the Tesseract library in this process instead of the command,
+    #: when the library is there and of the same version.
+    library: bool = True
+    #: Pages read side by side with `scope = "all"`. 0: one per processor, up to four.
+    workers: int = 0
 
 
 @dataclass(slots=True)
@@ -350,3 +355,5 @@ def _validate(config: Config) -> None:
         raise ConfigError("[visibility]: min_font_size must not exceed small_font_size")
     if config.pdf.render_scale <= 0 or config.pdf.render_scale > 6:
         raise ConfigError("pdf.render_scale must be between 0 and 6")
+    if config.ocr.workers < 0:
+        raise ConfigError("ocr.workers must be 0 (one per processor) or more")

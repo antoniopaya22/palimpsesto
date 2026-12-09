@@ -67,5 +67,5 @@ strict = true
 files = ["src/palimpsesto"]
 
 [[tool.mypy.overrides]]
-module = ["pypdfium2.*", "pytesseract.*", "transformers.*", "PIL.*"]
+module = ["pypdfium2.*", "pytesseract.*", "transformers.*", "PIL.*", "re._parser"]
 ignore_missing_imports = true

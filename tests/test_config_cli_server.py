@@ -86,6 +86,27 @@ def test_cli_exit_codes(tmp_path, capsys) -> None:
     assert "missing.pdf" in capsys.readouterr().err
 
 
+def test_cli_jobs_give_the_same_reports_in_the_same_order(tmp_path, capsys) -> None:
+    hidden, clean = tmp_path / "hidden.pdf", tmp_path / "clean.pdf"
+    hidden.write_bytes(HIDDEN)
+    clean.write_bytes(CLEAN)
+    paths = [str(hidden), str(clean), str(tmp_path / "missing.pdf"), str(clean)]
+
+    def run(*options: str) -> tuple[int, list[dict], str]:
+        code = main(["scan", "-f", "json", *options, *paths])
+        out, err = capsys.readouterr()
+        reports = json.loads(out)
+        for report in reports:
+            report["stats"].pop("seconds", None)
+        return code, reports, err
+
+    code, reports, err = run()
+    assert (code, reports) == run("--jobs", "2")[:2]
+    assert [r["verdict"] for r in reports] == ["flagged", "clean", "clean"]
+    assert code == EXIT_ERROR and "missing.pdf" in err
+    assert main(["scan", "--jobs", "-1", str(clean)]) == EXIT_ERROR
+
+
 def test_cli_json_and_sarif(tmp_path, capsys) -> None:
     hidden = tmp_path / "hidden.pdf"
     hidden.write_bytes(HIDDEN)

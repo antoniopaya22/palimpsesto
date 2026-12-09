@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import shutil
 from typing import Any
 
@@ -696,3 +697,66 @@ def test_not_a_pdf() -> None:
 
     with pytest.raises(ExtractionError):
         scan_bytes(b"%PDF-1.7\nthis is not really a pdf", "broken.pdf")
+
+
+def _needs_tesseract() -> None:
+    pytest.importorskip("pytesseract")
+    if shutil.which("tesseract") is None:
+        pytest.skip("tesseract is not installed")
+
+
+def test_the_tesseract_library_reads_what_the_command_reads() -> None:
+    _needs_tesseract()
+    import pypdfium2 as pdfium
+    import pytesseract
+
+    from palimpsesto.ocr import PageReader
+
+    config = load_config(profile="standard").ocr
+    config.languages = ["eng"]
+    reader = PageReader(config, ["en"])
+    if reader._library is None:
+        pytest.skip("no Tesseract library of the same version as the command")
+    document = pdfium.PdfDocument(build_pdf(body_stream()))
+    try:
+        image = document[0].render(scale=reader.scale).to_pil()
+    finally:
+        document.close()
+    assert reader.read(image, "eng") == pytesseract.image_to_string(image, lang="eng")
+
+
+def _pages(*contents: str) -> bytes:
+    """A PDF with one page for each content stream."""
+    import pypdfium2 as pdfium
+
+    joined = pdfium.PdfDocument.new()
+    for content in contents:
+        joined.import_pages(pdfium.PdfDocument(build_pdf(content)))
+    out = io.BytesIO()
+    joined.save(out)
+    return out.getvalue()
+
+
+def test_pages_read_side_by_side_give_the_same_report() -> None:
+    _needs_tesseract()
+    told = "Investigators allege deliberate arson and insurance fraud by the director."
+    span = (
+        f"/Span << /ActualText {pdf_string(told)} >> BDC\n"
+        + show("The harbour office opens again on Monday morning.", 72, 100, size=12)
+        + "EMC\n"
+    )
+    data = _pages(body_stream(), body_stream() + span, body_stream(), body_stream() + span)
+
+    def scan(workers: int) -> dict[str, object]:
+        config = load_config(profile="standard")
+        config.ocr.enabled = True
+        config.ocr.languages = ["eng"]
+        config.ocr.scope = "all"
+        config.ocr.workers = workers
+        report = Scanner(config).scan_bytes(data, "notice.pdf").to_dict()
+        report["stats"].pop("seconds", None)
+        return report
+
+    alone = scan(1)
+    assert [f["location"]["page"] for f in alone["findings"]] == [2, 4]
+    assert scan(3) == alone

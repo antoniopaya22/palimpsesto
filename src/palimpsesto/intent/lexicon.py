@@ -15,6 +15,7 @@ apart do not add up.
 from __future__ import annotations
 
 import re
+import re._parser as _sre  # the parser of the `re` module, to read patterns
 import tomllib
 from dataclasses import dataclass, replace
 from functools import cache
@@ -63,6 +64,111 @@ class LexiconError(ValueError):
     pass
 
 
+@cache
+def _compiled(sources: tuple[str, ...]) -> tuple[re.Pattern[str], ...]:
+    return tuple(re.compile(source) for source in sources)
+
+
+# --- anchors: words a pattern cannot match without --------------------------
+#
+# Most patterns match nothing in most text, and trying eight hundred of them
+# on every page is most of the time this module takes. Before a pattern is
+# tried, the words of the text are checked for the beginnings of words the
+# pattern cannot match without: in "(ignore|forget) (previous|prior) rules?"
+# one word has to begin with "ignore" or "forget" and one with "previous" or
+# "prior". This is a necessary condition only, so a pattern that is skipped
+# would have matched nothing, and the matches are the same as without it.
+
+# Beginnings longer than this are cut: a shorter one is still necessary.
+_ANCHOR_LENGTH = 8
+_WORD_CHAR = re.compile(r"\w")
+_NON_WORD = re.compile(r"\W+")
+_ZERO_WIDTH = (_sre.ASSERT, _sre.ASSERT_NOT, _sre.AT)
+
+#: Each anchor is a set of beginnings of a word, one of which some word of
+#: the text has to start with.
+Anchors = tuple[frozenset[str], ...]
+
+
+def _lead(items: object) -> str:
+    """The word characters every match of a sequence starts with."""
+    lead: list[str] = []
+    for op, av in items:  # type: ignore[attr-defined]
+        if op in _ZERO_WIDTH:
+            continue
+        if op is _sre.LITERAL and _WORD_CHAR.match(chr(av)):
+            lead.append(chr(av))
+            if len(lead) == _ANCHOR_LENGTH:
+                break
+            continue
+        break
+    return "".join(lead)
+
+
+def _word_starts(text: str) -> set[str]:
+    """Every beginning of every word of `text`, up to the length of an anchor."""
+    starts: set[str] = set()
+    for word in set(_NON_WORD.split(text)):
+        for end in range(1, min(len(word), _ANCHOR_LENGTH) + 1):
+            starts.add(word[:end])
+    return starts
+
+
+def _anchored(anchors: Anchors | None, starts: set[str]) -> bool:
+    """Whether the text has a word to go with each anchor of a pattern."""
+    if anchors is None:
+        return True
+    return all(not anchor.isdisjoint(starts) for anchor in anchors)
+
+
+def _branch_leads(alternatives: list[object]) -> frozenset[str] | None:
+    leads = [_lead(alternative) for alternative in alternatives]
+    return frozenset(leads) if all(leads) else None
+
+
+def _anchors(pattern: re.Pattern[str]) -> Anchors | None:
+    """What a word-bounded pattern needs at the start of words; None if unknown.
+
+    Only positions where a word must begin are used: the start of the pattern,
+    which is preceded by no word character, and the place after a literal
+    space. Anything the parser gives that is not understood ends the search,
+    never the matching: a pattern without anchors is always tried.
+    """
+    if pattern.flags & (re.IGNORECASE | re.ASCII | re.VERBOSE):
+        return None
+    try:
+        parsed = _sre.parse(pattern.pattern)
+    except Exception:
+        return None
+    found: list[frozenset[str]] = []
+    word_starts = True
+    items = list(parsed)
+    for index, (op, av) in enumerate(items):
+        if op in _ZERO_WIDTH:
+            continue
+        if op is _sre.LITERAL and av == ord(" "):
+            word_starts = True
+            continue
+        if word_starts:
+            anchor: frozenset[str] | None = None
+            if op is _sre.LITERAL:
+                lead = _lead(items[index:])
+                anchor = frozenset({lead}) if lead else None
+            elif op is _sre.BRANCH:
+                anchor = _branch_leads(av[1])
+            elif op is _sre.SUBPATTERN and not av[1] and not av[2]:
+                body = av[3]
+                if len(body) == 1 and body[0][0] is _sre.BRANCH:
+                    anchor = _branch_leads(body[0][1][1])
+                else:
+                    lead = _lead(body)
+                    anchor = frozenset({lead}) if lead else None
+            if anchor is not None:
+                found.append(anchor)
+        word_starts = False
+    return tuple(found) if found else None
+
+
 @dataclass(frozen=True, slots=True)
 class Rule:
     id: str
@@ -70,18 +176,26 @@ class Rule:
     category: str
     weight: float
     patterns: tuple[re.Pattern[str], ...]
-    #: The same patterns rewritten to match text with its spaces removed.
-    squeezed: tuple[re.Pattern[str], ...]
+    #: The same patterns rewritten to match text with its spaces removed, as
+    #: source: they are needed only for text whose words are broken apart, and
+    #: compiled the first time they are.
+    squeezed_sources: tuple[str, ...]
     raw: bool
     examples: tuple[str, ...]
     #: Ordinary sentences the rule once took for an instruction, and must not.
     counterexamples: tuple[str, ...] = ()
     #: The language is written without spaces between words.
     unspaced: bool = False
+    #: For each pattern, the beginnings of words it cannot match without.
+    anchors: tuple[Anchors | None, ...] = ()
 
     @property
     def qualified_id(self) -> str:
         return f"{self.language}:{self.id}"
+
+    @property
+    def squeezed(self) -> tuple[re.Pattern[str], ...]:
+        return _compiled(self.squeezed_sources)
 
 
 @dataclass(frozen=True, slots=True)
@@ -132,7 +246,7 @@ def parse_lexicon(text: str, source: str) -> Lexicon:
         for pattern in patterns:
             try:
                 if boundaries and not is_raw:
-                    squeezed.append(re.compile(_squeeze(pattern)))
+                    squeezed.append(_squeeze(pattern))
                     pattern = rf"(?<!\w)(?:{pattern})(?!\w)"
                 compiled.append(re.compile(pattern))
             except re.error as exc:
@@ -144,11 +258,12 @@ def parse_lexicon(text: str, source: str) -> Lexicon:
                 category=category,
                 weight=weight,
                 patterns=tuple(compiled),
-                squeezed=tuple(squeezed),
+                squeezed_sources=tuple(squeezed),
                 raw=is_raw,
                 examples=tuple(entry.get("examples", ())),
                 counterexamples=tuple(entry.get("counterexamples", ())),
                 unspaced=not boundaries,
+                anchors=tuple(_anchors(p) if boundaries and not is_raw else None for p in compiled),
             )
         )
     return Lexicon(language, data.get("name", language), tuple(rules), source)
@@ -247,13 +362,23 @@ class LexiconDetector:
             tight = None
         lowered = text.casefold()
         loose = skel, origin
+        # Beginnings of the words of the text, for the anchors of the patterns.
+        starts = None if squeezed else _word_starts(skel)
 
         matches: list[_Match] = []
         for rule in self._rules:
             # Rules of a language without spaces read across the glue a
             # typesetter leaves between its characters and Latin letters.
             skel, origin = tight if tight and rule.unspaced else loose
-            for pattern in rule.squeezed if squeezed else rule.patterns:
+            patterns = rule.squeezed if squeezed else rule.patterns
+            for index, pattern in enumerate(patterns):
+                if (
+                    starts is not None
+                    and not (tight and rule.unspaced)
+                    and index < len(rule.anchors)
+                    and not _anchored(rule.anchors[index], starts)
+                ):
+                    continue
                 if rule.raw:
                     for found in pattern.finditer(lowered):
                         # Raw offsets are on a different scale; bring them onto

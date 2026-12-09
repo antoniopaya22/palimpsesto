@@ -38,6 +38,10 @@ languages = []
 # "suspicious": only text that already looks like an instruction. "all": slow.
 scope = "suspicious"
 dpi = 200
+# Call the Tesseract library instead of the command when it is of the same version.
+library = true
+# Pages read side by side with scope = "all"; 0 is one per processor, up to four.
+workers = 0
 
 
 [intent]

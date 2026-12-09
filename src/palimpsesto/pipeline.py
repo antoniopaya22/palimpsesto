@@ -125,6 +125,7 @@ class Scanner:
         piles: dict[tuple[object, ...], list[tuple[Segment, str]]] = {}
         try:
             if reader is not None and self.config.ocr.scope == "all":
+                reader.prefetch(_lines_to_read(segments))
                 segments = [piece for s in segments for piece in _split_unread(s, reader)]
             for segment in segments:
                 text = tidy(segment.text)
@@ -465,6 +466,18 @@ def unfold(segment: Segment) -> list[Segment]:
         )
         pieces.append(Segment(turned, segment.location, (*segment.concealments, rot13)))
     return pieces
+
+
+def _lines_to_read(segments: list[Segment]) -> list[tuple[int, str]]:
+    """The lines `_split_unread` asks OCR about, with their pages, in order."""
+    lines: list[tuple[int, str]] = []
+    for segment in segments:
+        page = segment.location.page
+        replacement = [c.technique for c in segment.concealments] == [ACTUAL_TEXT]
+        in_sight = segment.visibility in (Visibility.VISIBLE, Visibility.OBSCURED)
+        if page is not None and (in_sight or replacement):
+            lines.extend((page, line) for line in segment.text.splitlines())
+    return lines
 
 
 def _split_unread(segment: Segment, reader: DocumentReader) -> list[Segment]:

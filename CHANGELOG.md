@@ -8,6 +8,16 @@ the changelog will say so.
 
 First version.
 
+- Speed, with the same reports to the byte on the development corpora: a
+  pattern is tried only when the text has words that begin as the pattern
+  needs, which takes a third off the time of an ordinary paper; the
+  patterns for broken-up words are compiled when first needed;
+  `palimpsesto scan --jobs N` scans N documents at once.
+- OCR: Tesseract is called as a library in the process when it is of the
+  same version as the command (`ocr.library`), and with `scope = "all"`
+  pages are read side by side (`ocr.workers`, up to four by default), which
+  reads a 51-page paper in 71 s instead of 231 s.
+
 - PDF: letters printed on top of one another are hidden (`pdf.squeezed`),
   and so is a line of which only a strip is painted (`pdf.sliver`): both
   leave ink that nobody reads.
