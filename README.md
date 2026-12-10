@@ -67,7 +67,7 @@ another project took `palimpsesto` on PyPI first; what it installs is the
 $ pip install palimpsesto-scan            # or: pipx install palimpsesto-scan
 ```
 
-Until the first release is on PyPI, install it from the repository:
+The development version installs from the repository:
 
 ```console
 $ pip install "palimpsesto-scan @ git+https://github.com/antoniopaya22/palimpsesto"
