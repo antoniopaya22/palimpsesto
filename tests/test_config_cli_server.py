@@ -4,6 +4,7 @@ import json
 import threading
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 import pytest
 
@@ -97,13 +98,16 @@ def test_cli_jobs_give_the_same_reports_in_the_same_order(tmp_path, capsys) -> N
         out, err = capsys.readouterr()
         reports = json.loads(out)
         for report in reports:
-            report["stats"].pop("seconds", None)
+            report.get("stats", {}).pop("seconds", None)
         return code, reports, err
 
     code, reports, err = run()
     assert (code, reports) == run("--jobs", "2")[:2]
-    assert [r["verdict"] for r in reports] == ["flagged", "clean", "clean"]
-    assert code == EXIT_ERROR and "missing.pdf" in err
+    assert [r["verdict"] for r in reports] == ["flagged", "clean", "error", "clean"]
+    assert reports[2]["source"].endswith("missing.pdf") and reports[2]["error"]
+    # A flagged document outranks one that could not be read.
+    assert code == EXIT_FLAGGED and "missing.pdf" in err
+    assert main(["scan", str(clean), str(tmp_path / "missing.pdf")]) == EXIT_ERROR
     assert main(["scan", "--jobs", "-1", str(clean)]) == EXIT_ERROR
 
 
@@ -216,3 +220,26 @@ def test_cli_checks_a_lexicon_file(tmp_path, capsys) -> None:
     bad.write_text(good.read_text(encoding="utf-8").replace("Ignora totes", "Oblida totes"))
     assert main(["languages", "--check", str(bad)]) == EXIT_FLAGGED
     assert "does not match its example" in capsys.readouterr().out
+
+
+def test_cli_walks_directories_and_streams_jsonl(tmp_path, capsys) -> None:
+    (tmp_path / "in" / "deeper").mkdir(parents=True)
+    (tmp_path / "in" / "hidden.pdf").write_bytes(HIDDEN)
+    (tmp_path / "in" / "deeper" / "clean.pdf").write_bytes(CLEAN)
+    (tmp_path / "in" / "notes.xyz").write_text("not a document")
+    (tmp_path / "in" / ".cache").mkdir()
+    (tmp_path / "in" / ".cache" / "copy.pdf").write_bytes(HIDDEN)
+    (tmp_path / "in" / "broken.pdf").write_text("not a pdf")
+    out = tmp_path / "report.jsonl"
+
+    code = main(["scan", "-f", "jsonl", "-o", str(out), str(tmp_path / "in")])
+    rows = [json.loads(line) for line in out.read_text().splitlines()]
+    assert [Path(r["source"]).name for r in rows] == ["broken.pdf", "hidden.pdf", "clean.pdf"]
+    assert [r["verdict"] for r in rows] == ["error", "flagged", "clean"]
+    assert code == EXIT_FLAGGED
+    assert "3 documents" in capsys.readouterr().err
+
+    listed = tmp_path / "list.txt"
+    listed.write_text(f"# a comment\n\n{tmp_path / 'in' / 'deeper'}\n")
+    assert main(["scan", "-q", "--ext", "pdf", "-T", str(listed)]) == EXIT_OK
+    assert main(["scan", str(tmp_path / "in" / ".cache"), "--ext", "txt"]) == EXIT_ERROR

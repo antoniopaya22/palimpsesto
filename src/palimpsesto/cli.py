@@ -3,18 +3,19 @@
 from __future__ import annotations
 
 import argparse
-import multiprocessing
 import os
+import shutil
 import sys
+import time
 import tomllib
-from collections.abc import Iterator
-from concurrent.futures import ProcessPoolExecutor
+from collections import Counter
+from collections.abc import Iterable, Iterator
 from pathlib import Path
-from typing import Any
+from typing import IO, Any
 
 from palimpsesto import __version__
+from palimpsesto.batch import documents, scan_paths
 from palimpsesto.config import PROFILES, Config, ConfigError, load_config
-from palimpsesto.extract import ExtractionError
 from palimpsesto.intent.base import DetectorUnavailable
 from palimpsesto.intent.lexicon import (
     LexiconDetector,
@@ -22,12 +23,12 @@ from palimpsesto.intent.lexicon import (
     bundled_lexicons,
     parse_lexicon,
 )
-from palimpsesto.model import Report
-from palimpsesto.pipeline import Scanner
-from palimpsesto.report import RENDERERS
+from palimpsesto.model import Report, ScanFailure
+from palimpsesto.report import RENDERERS, STREAMS
 
-# 0: nothing at or above `fail_on`. 1: at least one document flagged.
-# 2: the tool could not do its job (bad config, unreadable file).
+# 0: nothing at or above `fail_on`. 1: at least one document flagged, even if
+# others could not be scanned. 2: nothing flagged, and the tool could not do
+# all of its job (bad config, unreadable file).
 EXIT_OK, EXIT_FLAGGED, EXIT_ERROR = 0, 1, 2
 
 
@@ -52,12 +53,39 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"palimpsesto {__version__}")
     commands = parser.add_subparsers(metavar="command")
 
-    scan = commands.add_parser("scan", help="scan one or more documents")
-    scan.add_argument("paths", nargs="+", type=Path, metavar="FILE")
+    scan = commands.add_parser(
+        "scan",
+        help="scan documents, or every document in a directory",
+        description=(
+            "Scan documents. A directory is walked to the bottom for the formats "
+            "palimpsesto reads; a file named outright is always scanned."
+        ),
+    )
+    scan.add_argument("paths", nargs="*", type=Path, metavar="PATH", help="file or directory")
     scan.add_argument(
-        "-f", "--format", choices=sorted(RENDERERS), default="text", help="report format"
+        "-T",
+        "--files-from",
+        type=Path,
+        metavar="LIST",
+        help="also scan the paths in this file, one per line ('-' for standard input)",
+    )
+    scan.add_argument(
+        "--ext",
+        action="append",
+        metavar="EXT",
+        help="in directories, only files with this extension, such as pdf; repeat for several",
+    )
+    scan.add_argument(
+        "-f",
+        "--format",
+        choices=sorted(RENDERERS),
+        default="text",
+        help="report format; text and jsonl are written as each document is done",
     )
     scan.add_argument("-o", "--output", type=Path, help="write the report here instead of stdout")
+    scan.add_argument(
+        "-q", "--quiet", action="store_true", help="no progress line and no summary at the end"
+    )
     scan.add_argument(
         "-j",
         "--jobs",
@@ -135,66 +163,144 @@ def _scan(args: argparse.Namespace) -> int:
     if args.jobs < 0:
         print("palimpsesto: --jobs must be 0 or more", file=sys.stderr)
         return EXIT_ERROR
-    config = _load(args)
-    jobs = min(args.jobs or (os.cpu_count() or 1), len(args.paths))
-    reports = []
-    errors = 0
-    for path, outcome in _scan_all(config, args.paths, jobs):
-        if isinstance(outcome, Report):
-            reports.append(outcome)
-        else:
-            errors += 1
-            print(f"palimpsesto: {path}: {outcome}", file=sys.stderr)
-
-    if reports:
-        rendered = RENDERERS[args.format](reports)
-        if args.output:
-            args.output.write_text(rendered + "\n", encoding="utf-8")
-        else:
-            print(rendered)
-    if errors:
+    paths = _paths(args)
+    if not paths:
+        print("palimpsesto: no documents to scan", file=sys.stderr)
         return EXIT_ERROR
-    return EXIT_FLAGGED if any(r.verdict == "flagged" for r in reports) else EXIT_OK
+    config = _load(args)
+    jobs = min(args.jobs or (os.cpu_count() or 1), len(paths))
+    status = _Status(len(paths), shown=not args.quiet and len(paths) > 1)
+    outcomes = status.follow(scan_paths(paths, config, jobs))
+    with _opened(args.output) as out:
+        if args.format in STREAMS:
+            for chunk in STREAMS[args.format](outcomes):
+                status.clear()
+                out.write(chunk)
+                out.flush()
+        else:
+            out.write(RENDERERS[args.format](list(outcomes)) + "\n")
+    status.finish()
+    if status.verdicts["flagged"]:
+        return EXIT_FLAGGED
+    return EXIT_ERROR if status.verdicts["error"] else EXIT_OK
 
 
-def _scan_all(config: Config, paths: list[Path], jobs: int) -> Iterator[tuple[Path, Report | str]]:
-    """Each path with its report, or with what went wrong, in the order given."""
-    if jobs <= 1:
-        scanner = Scanner(config)
-        for path in paths:
-            yield path, _scan_one(scanner, path)
-        return
-    # A fresh interpreter for each worker: a fork would share the state of
-    # libraries that do not expect it, such as PDFium's or a model's.
-    context = multiprocessing.get_context("spawn")
-    with ProcessPoolExecutor(jobs, context, initializer=_start_worker, initargs=(config,)) as pool:
-        yield from zip(paths, pool.map(_scan_in_worker, paths), strict=True)
+def _paths(args: argparse.Namespace) -> list[Path]:
+    given = list(args.paths)
+    if args.files_from:
+        given.extend(_listed(args.files_from))
+    found = []
+    for path in given:
+        inside = list(documents([path], args.ext))
+        if path.is_dir() and not inside:
+            print(f"palimpsesto: {path}: no documents in this directory", file=sys.stderr)
+        found.extend(inside)
+    return found
 
 
-def _scan_one(scanner: Scanner, path: Path) -> Report | str:
+def _listed(source: Path) -> list[Path]:
     try:
-        return scanner.scan(path)
-    except (ExtractionError, OSError) as exc:
-        return str(exc)
+        text = sys.stdin.read() if str(source) == "-" else source.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise ConfigError(f"{source}: {exc.strerror or exc}") from exc
+    lines = (line.strip() for line in text.splitlines())
+    return [Path(line) for line in lines if line and not line.startswith("#")]
 
 
-_worker: Scanner | Exception | None = None
+class _opened:
+    """The output file, or standard output left open."""
+
+    def __init__(self, path: Path | None) -> None:
+        self.path = path
+        self.stream: IO[str] = sys.stdout
+
+    def __enter__(self) -> IO[str]:
+        if self.path is not None:
+            self.stream = self.path.open("w", encoding="utf-8")
+        return self.stream
+
+    def __exit__(self, *exc: object) -> None:
+        if self.path is not None:
+            self.stream.close()
 
 
-def _start_worker(config: Config) -> None:
-    global _worker
-    try:
-        _worker = Scanner(config)
-    except Exception as exc:
-        _worker = exc
+class _Status:
+    """Errors as they happen; a progress line and a closing tally on standard error.
+
+    The progress line is only drawn on a terminal, and is wiped before
+    anything else is written, so that it never ends up in the middle of a report.
+    """
+
+    def __init__(self, total: int, shown: bool) -> None:
+        self.total = total
+        self.shown = shown
+        self.live = shown and sys.stderr.isatty()
+        self.verdicts: Counter[str] = Counter()
+        self.started = time.monotonic()
+        self.drawn = False
+
+    def follow(self, outcomes: Iterable[Report | ScanFailure]) -> Iterator[Report | ScanFailure]:
+        self._draw(0, "")
+        for done, outcome in enumerate(outcomes, 1):
+            self.clear()
+            self.verdicts[outcome.verdict] += 1
+            if isinstance(outcome, ScanFailure):
+                print(f"palimpsesto: {outcome.source}: {outcome.error}", file=sys.stderr)
+            yield outcome
+            self._draw(done, outcome.source)
+
+    def clear(self) -> None:
+        if self.drawn:
+            sys.stderr.write("\r\x1b[K")
+            sys.stderr.flush()
+            self.drawn = False
+
+    def finish(self) -> None:
+        self.clear()
+        if not self.shown:
+            return
+        done = sum(self.verdicts.values())
+        parts = [
+            f"{self.verdicts[v]} {name}"
+            for v, name in (
+                ("clean", "clean"),
+                ("review", "review"),
+                ("flagged", "flagged"),
+                ("error", "could not be scanned"),
+            )
+            if self.verdicts[v] or v != "error"
+        ]
+        took = _duration(time.monotonic() - self.started)
+        print(f"palimpsesto: {done} documents in {took}: {', '.join(parts)}", file=sys.stderr)
+
+    def _draw(self, done: int, source: str) -> None:
+        if not self.live:
+            return
+        elapsed = time.monotonic() - self.started
+        line = f"{done}/{self.total}"
+        if done:
+            left = elapsed / done * (self.total - done)
+            line += f", {_duration(elapsed)} so far, about {_duration(left)} left"
+        if self.verdicts["flagged"]:
+            line += f", {self.verdicts['flagged']} flagged"
+        width = shutil.get_terminal_size().columns - 1
+        if source and len(line) + 2 < width:
+            room = width - len(line) - 2
+            line += "  " + (source if len(source) <= room else "…" + source[-(room - 1) :])
+        sys.stderr.write("\r\x1b[K" + line[:width])
+        sys.stderr.flush()
+        self.drawn = True
 
 
-def _scan_in_worker(path: Path) -> Report | str:
-    # A detector that cannot start is reported as it is without workers.
-    if isinstance(_worker, Exception):
-        raise _worker
-    assert _worker is not None
-    return _scan_one(_worker, path)
+def _duration(seconds: float) -> str:
+    seconds = round(seconds)
+    if seconds < 60:
+        return f"{seconds} s"
+    minutes, seconds = divmod(seconds, 60)
+    if minutes < 60:
+        return f"{minutes} min {seconds:02d} s"
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours} h {minutes:02d} min"
 
 
 def _serve(args: argparse.Namespace) -> int:

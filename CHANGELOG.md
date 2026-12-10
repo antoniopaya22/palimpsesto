@@ -13,6 +13,17 @@ First version.
   needs, which takes a third off the time of an ordinary paper; the
   patterns for broken-up words are compiled when first needed;
   `palimpsesto scan --jobs N` scans N documents at once.
+- `palimpsesto scan` takes directories, walked for the formats it reads
+  (`--ext` to narrow them), and lists of paths (`--files-from`). `--format
+  jsonl` writes one report per line as each document is done, as `text` now
+  also is. A document that cannot be scanned appears in the report with the
+  verdict `error` and the reason, in SARIF as a notification, and a bug that
+  one document trips no longer ends the scan. On a terminal a progress line
+  and a closing tally go to standard error (`--quiet` to leave them out).
+  The exit status is 1 when anything is flagged, even if other documents
+  could not be scanned; 2 is now only for when nothing is flagged. For
+  Python, `palimpsesto.batch` has `documents()` and `scan_paths()`.
+  `benchmarks/run_corpus.py` takes `--jobs`.
 - OCR: Tesseract is called as a library in the process when it is of the
   same version as the command (`ocr.library`), and with `scope = "all"`
   pages are read side by side (`ocr.workers`, up to four by default), which

@@ -32,6 +32,8 @@ _SUFFIXES = {
 }
 
 FORMATS = tuple(sorted(set(_SUFFIXES.values())))
+#: File extensions read as one of FORMATS, lower case with the dot.
+SUFFIXES = frozenset(_SUFFIXES)
 
 
 def detect_format(name: str, data: bytes) -> str:

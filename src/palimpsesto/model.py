@@ -196,3 +196,23 @@ class Report:
             "stats": self.stats,
             "settings": self.settings,
         }
+
+
+@dataclass(frozen=True, slots=True)
+class ScanFailure:
+    """A document that could not be scanned, and why. Its verdict is `error`."""
+
+    source: str
+    error: str
+    verdict: str = "error"
+
+    def to_dict(self) -> dict[str, Any]:
+        from palimpsesto import __version__
+
+        return {
+            "schema": REPORT_SCHEMA,
+            "tool": {"name": "palimpsesto", "version": __version__},
+            "source": self.source,
+            "verdict": self.verdict,
+            "error": self.error,
+        }

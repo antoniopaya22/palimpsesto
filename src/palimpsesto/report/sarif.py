@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from typing import Any
 
 from palimpsesto import __version__
-from palimpsesto.model import Finding, Report, Severity
+from palimpsesto.model import Finding, Report, ScanFailure, Severity
 
 _LEVELS = {
     Severity.INFO: "note",
@@ -29,8 +30,10 @@ _RULES = {
 }
 
 
-def render_sarif(reports: list[Report]) -> str:
-    results = [_result(report, finding) for report in reports for finding in report.findings]
+def render_sarif(reports: Sequence[Report | ScanFailure]) -> str:
+    scanned = [r for r in reports if isinstance(r, Report)]
+    failed = [r for r in reports if isinstance(r, ScanFailure)]
+    results = [_result(report, finding) for report in scanned for finding in report.findings]
     document = {
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
         "version": "2.1.0",
@@ -47,6 +50,25 @@ def render_sarif(reports: list[Report]) -> str:
                         ],
                     }
                 },
+                "invocations": [
+                    {
+                        "executionSuccessful": not failed,
+                        "toolExecutionNotifications": [
+                            {
+                                "level": "error",
+                                "message": {"text": failure.error},
+                                "locations": [
+                                    {
+                                        "physicalLocation": {
+                                            "artifactLocation": {"uri": failure.source}
+                                        }
+                                    }
+                                ],
+                            }
+                            for failure in failed
+                        ],
+                    }
+                ],
                 "results": results,
             }
         ],

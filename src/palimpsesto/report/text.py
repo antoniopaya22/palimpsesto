@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import textwrap
 from collections import Counter
+from collections.abc import Iterable, Iterator, Sequence
 
-from palimpsesto.model import Finding, Report
+from palimpsesto.model import Finding, Report, ScanFailure
 
 _TITLES = {
     "hidden-instruction": "hidden instruction",
@@ -18,11 +19,19 @@ _INDENT = " " * 10
 _QUOTE_LIMIT = 300
 
 
-def render_text(reports: list[Report]) -> str:
+def render_text(reports: Sequence[Report | ScanFailure]) -> str:
     return "\n\n".join(_one(report) for report in reports)
 
 
-def _one(report: Report) -> str:
+def stream_text(reports: Iterable[Report | ScanFailure]) -> Iterator[str]:
+    """The text of `render_text`, one document at a time, each with its line end."""
+    for index, report in enumerate(reports):
+        yield ("\n" if index else "") + _one(report) + "\n"
+
+
+def _one(report: Report | ScanFailure) -> str:
+    if isinstance(report, ScanFailure):
+        return f"{report.source}: ERROR\n  {report.error}"
     counts = Counter(f.severity.name.lower() for f in report.findings)
     tally = ", ".join(f"{n} {name}" for name, n in counts.items())
     head = f"{report.source}: {report.verdict.upper()}"

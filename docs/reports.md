@@ -1,7 +1,7 @@
 # Reports
 
 A scan produces one report per document. The same report can be printed as
-text, JSON or SARIF.
+text, JSON, JSON lines or SARIF.
 
 ## Verdict
 
@@ -10,6 +10,7 @@ text, JSON or SARIF.
 | `clean` | No finding reaches `report.review_on`. There may still be low-severity notes. |
 | `review` | Something a person should look at, short of `report.fail_on`. |
 | `flagged` | At least one finding at or above `report.fail_on` (`high` by default). |
+| `error` | The document could not be scanned: it is damaged, encrypted, too large, missing, or in a format palimpsesto does not read. Only in the reports of `palimpsesto scan`. |
 
 ## Kinds of finding
 
@@ -42,8 +43,9 @@ the text itself, and what made the scanner think it is an instruction.
 
 ## JSON
 
-`--format json` prints an array with one object per document. The HTTP service
-returns a single such object.
+`--format json` prints one object per document: an array of them for several
+documents, the object alone for one. The HTTP service returns a single such
+object.
 
 ```json
 {
@@ -118,6 +120,19 @@ returns a single such object.
 - **`settings`** records how the scan was configured, because "clean" under
   `minimal` and "clean" under `thorough` are different claims.
 
+A document that could not be scanned keeps its place among the others, as an
+object with only `schema`, `tool`, `source`, `verdict` set to `error`, and
+`error`, which says why:
+
+```json
+{"schema": 1, "tool": {"name": "palimpsesto", "version": "0.1.0"},
+ "source": "papers/broken.pdf", "verdict": "error",
+ "error": "cannot open PDF: Failed to load document (PDFium: Data format error)."}
+```
+
+So a count of the verdicts covers every document that was given, and those
+that failed can be found and retried.
+
 ### Techniques
 
 The technique names are stable identifiers. The prefix is the format.
@@ -157,10 +172,25 @@ The technique names are stable identifiers. The prefix is the format.
 | `text.rot13` | obscured | Lines written in ROT13, decoded for the report. |
 | `text.disguised` | obscured | An instruction in plain sight spelled to get past patterns; the signal's `disguise` says how. |
 
+## JSON lines
+
+`--format jsonl` writes the same objects, one per line, without indentation.
+Each line is written as soon as its document is done, and in the order the
+documents were given, so the file of a long scan can be read while it runs and
+keeps what was finished if the scan is stopped. It is the format for a
+collection of documents:
+
+```console
+$ palimpsesto scan --jobs 0 --format jsonl --output reports.jsonl dataset/
+$ jq -r 'select(.verdict == "flagged") | .source' reports.jsonl
+```
+
 ## SARIF
 
 `--format sarif` writes SARIF 2.1.0, one run for all the documents. Each kind
 of finding is a rule; `high` maps to `error`, `medium` to `warning`, the rest
 to `note`. SARIF has no notion of a PDF page, so the page number travels in the
-result's `properties`, next to the score and the techniques. Use it where a CI
-system or a code-scanning dashboard is the place people will look.
+result's `properties`, next to the score and the techniques. A document that
+could not be scanned is an error in the run's `invocations`, under
+`toolExecutionNotifications`, and makes `executionSuccessful` false. Use it
+where a CI system or a code-scanning dashboard is the place people will look.

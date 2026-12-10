@@ -78,6 +78,7 @@ $ pip install ".[classifier]"   # transformers and torch
 ```console
 $ palimpsesto scan paper.pdf                      # text report; exit status 1 if flagged
 $ palimpsesto scan -f json -o report.json *.pdf   # JSON, or -f sarif
+$ palimpsesto scan -j 0 -f jsonl -o reports.jsonl papers/   # a whole directory, in parallel
 $ palimpsesto scan --profile minimal --lang es cv.docx
 $ palimpsesto serve --port 8765                   # HTTP service
 $ palimpsesto config                              # print the settings in effect
@@ -96,6 +97,39 @@ for finding in report.findings:
 
 Supported formats: PDF, DOCX, HTML, LaTeX, Markdown and plain text. PDF gets
 by far the most thorough treatment.
+
+## Trying it on your own papers
+
+Point it at a directory. It walks it to the bottom, scans the documents it
+finds on every processor, writes one JSON report per line as each is done, and
+prints its progress and a tally on the terminal:
+
+```console
+$ palimpsesto scan --jobs 0 --ext pdf --format jsonl --output reports.jsonl papers/
+palimpsesto: 27 documents in 23 s: 18 clean, 2 review, 5 flagged, 2 could not be scanned
+$ jq -r 'select(.verdict != "clean") | [.verdict, .source] | @tsv' reports.jsonl
+```
+
+`flagged` means hidden text that reads as an instruction to a model; `review`
+means hidden text that does not, which in ordinary papers is mostly figure
+labels that leave no ink and running heads outside the page; `error` is a file
+that could not be read. Each report says what was hidden, on which page, how,
+and why it was or was not taken for an instruction
+([reports](docs/reports.md)).
+
+If you know which papers carry a hidden prompt, put those in `bad/` and the
+rest in `good/`, and the benchmark runner in the cloned repository counts what
+was found and what was wrongly reported:
+
+```console
+$ python benchmarks/run_corpus.py my-corpus --jobs 0 --jsonl results.jsonl
+bad:  5/5 detected, 5/5 flagged as instruction
+good: 2/20 false alarms (something concealed reported), 0/20 flagged as instruction
+```
+
+Expect a second or two per paper and processor with the default settings, and
+read [what it does not do](#what-it-does-not-do) before taking `clean` for an
+answer.
 
 ## Profiles
 

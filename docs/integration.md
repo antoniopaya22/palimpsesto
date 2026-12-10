@@ -41,6 +41,20 @@ A bad setting raises `ConfigError`. Both carry messages meant for people.
 PDFium is not thread-safe. Scan from one thread at a time, or use one process
 per worker.
 
+For many documents, `palimpsesto.batch` does what `palimpsesto scan` does with
+a directory and `--jobs`:
+
+```python
+from pathlib import Path
+from palimpsesto.batch import documents, scan_paths
+
+for outcome in scan_paths(documents([Path("dataset")]), config, jobs=4):
+    print(outcome.source, outcome.verdict)  # "error" for a ScanFailure, with .error
+```
+
+Outcomes come back in the order of the paths, each as soon as it is done, and
+a document that cannot be read is a `ScanFailure` rather than an exception.
+
 ## Command line
 
 ```console
@@ -55,13 +69,40 @@ per processor. The reports are the same as one at a time, in the order the
 files were given. Each process loads the detectors, so with the classifier on
 each holds a copy of the model.
 
+### A collection of documents
+
+A directory is walked to the bottom, in name order, for the files whose
+extension palimpsesto reads; names that start with a dot are skipped. A file
+named outright is always scanned, whatever its extension.
+
+```console
+$ palimpsesto scan --jobs 0 --format jsonl --output reports.jsonl dataset/
+palimpsesto: dataset/broken.pdf: cannot open PDF: Failed to load document (PDFium: Data format error).
+palimpsesto: 27 documents in 23 s: 18 clean, 2 review, 5 flagged, 2 could not be scanned
+```
+
+| Option | |
+| --- | --- |
+| `--ext pdf` | In directories, only files with this extension. Repeat for several. |
+| `-T LIST`, `--files-from LIST` | Also scan the paths in this file, one per line; `-` reads them from standard input. Blank lines and lines starting with `#` are skipped. Relative paths are taken from the working directory. |
+| `-f jsonl` | One report per line, written as each document is done. `text` is written the same way; `json` and `sarif` only at the end. |
+| `-q`, `--quiet` | No progress line and no summary. |
+
+On a terminal a progress line on standard error says how many documents are
+done, how long is left and how many are flagged; a summary follows at the end.
+Documents that cannot be read are named on standard error as they come and
+appear in the report with the verdict `error` (see
+[reports](reports.md#json)), so that the report accounts for every document.
+A document that trips a bug in palimpsesto is reported the same way, with an
+error that starts "internal error", and the scan goes on.
+
 Exit status:
 
 | Status | Meaning |
 | --- | --- |
-| 0 | Nothing reached `report.fail_on`. |
-| 1 | At least one document is `flagged`. |
-| 2 | Something could not be scanned, or the configuration is wrong. |
+| 0 | Nothing reached `report.fail_on`, and every document was scanned. |
+| 1 | At least one document is `flagged`, whether or not others could be scanned. |
+| 2 | Nothing is flagged, but something could not be scanned, there was nothing to scan, or the configuration is wrong. |
 
 So `palimpsesto scan --fail-on medium "$FILE" || reject` is a usable upload
 hook as it stands.
