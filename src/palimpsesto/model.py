@@ -24,6 +24,9 @@ class Visibility(IntEnum):
 
 
 class Severity(IntEnum):
+    """How much a finding matters. `report.fail_on` and `report.review_on`
+    compare against it to give the verdict."""
+
     INFO = 0
     LOW = 1
     MEDIUM = 2
@@ -49,6 +52,8 @@ class Concealment:
 
 @dataclass(frozen=True, slots=True)
 class Location:
+    """Where a finding is: the part of the document, the page and the box."""
+
     #: body, metadata, annotation, comment, header, footnote...
     part: str = "body"
     #: 1-based page number, when the format has pages.
@@ -101,6 +106,13 @@ class Signal:
 
 @dataclass(slots=True)
 class Finding:
+    """One thing the scan reports: hidden or hard-to-read text, or an instruction.
+
+    `kind` is one of the kinds listed in the reports guide, such as
+    `hidden-instruction` or `hidden-text`; `concealments` say how the text
+    is hidden and `signals` why it was or was not taken for an instruction.
+    """
+
     kind: str
     severity: Severity
     text: str
@@ -166,6 +178,12 @@ REPORT_SCHEMA = 1
 
 @dataclass(slots=True)
 class Report:
+    """What the scan of one document found.
+
+    `verdict` is `clean`, `review` or `flagged`. `to_dict()` gives the JSON
+    object described in the reports guide, versioned by its `schema` field.
+    """
+
     source: str
     format: str
     sha256: str

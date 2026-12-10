@@ -30,6 +30,9 @@ First version.
   with their history, to
   [palimpsesto-paper](https://github.com/antoniopaya22/palimpsesto-paper).
   This repository is the tool, its documentation and its tests.
+- A documentation site, built with MkDocs from `docs/`: getting started (in
+  English and Spanish), the guides, a command-line reference generated from
+  the program's own help, and the Python API from the docstrings.
 - The package is named `palimpsesto-scan` (`pip install palimpsesto-scan`),
   since `palimpsesto` is taken on PyPI. The command and the module are
   still `palimpsesto`.

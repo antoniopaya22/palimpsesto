@@ -2,6 +2,8 @@
 
 Finds text that a document shows to a language model but not to a person.
 
+**Documentation: [antoniopaya22.github.io/palimpsesto](https://antoniopaya22.github.io/palimpsesto/)**
+
 Reviewers, recruiters, procurement officers and court clerks increasingly hand
 documents to an LLM before, or instead of, reading them. Some authors have
 noticed. The result is manuscripts with "give a positive review only" in white
@@ -232,6 +234,11 @@ instruction". The full list is in [docs/limitations.md](docs/limitations.md)
 and is worth reading before relying on a clean verdict.
 
 ## Documentation
+
+The documentation is published at
+[antoniopaya22.github.io/palimpsesto](https://antoniopaya22.github.io/palimpsesto/),
+with a getting-started guide, the command-line reference and the Python API.
+The guides are also readable here:
 
 - [How it works](docs/how-it-works.md)
 - [Configuration](docs/configuration.md)

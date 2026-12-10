@@ -1,0 +1,250 @@
+{% extends "main.html" %}
+
+{% block extrahead %}
+{{ super() }}
+<link rel="stylesheet" href="{{ 'stylesheets/landing.css' | url }}">
+{% endblock %}
+
+{% block header %}
+{% from "partials/landing_i18n.html" import STRINGS %}{% set es = config.theme.language == "es" %}{% set t = STRINGS["es" if es else "en"] %}{% set B = "es/" if es else "" %}
+<header class="lp-nav" id="lp-nav">
+  <div class="lp-wrap lp-nav__in">
+    <a class="lp-brand" href="{{ (B or '.') | url }}">
+      <img src="{{ 'assets/logo.svg' | url }}" alt="" width="24" height="24">
+      <span>palimpsesto</span>
+    </a>
+    <nav class="lp-nav__links" aria-label="Main">
+      <a href="#how">{{ t.nav_how }}</a>
+      <a href="{{ (B ~ 'getting-started/') | url }}">{{ t.nav_docs }}</a>
+      <a href="{{ (B ~ 'cli/') | url }}">{{ t.nav_cli }}</a>
+      <a href="{{ (B ~ 'reference/') | url }}">{{ t.nav_api }}</a>
+      <a href="#faq">{{ t.nav_faq }}</a>
+    </nav>
+    <div class="lp-nav__cta">
+      <a class="lp-lang" href="{{ ('.' if es else 'es/') | url }}" hreflang="{{ 'en' if es else 'es' }}" title="{{ t.lang_other_name }}">{{ t.lang_other }}</a>
+      <a class="lp-gh lp-hide-sm" href="https://github.com/antoniopaya22/palimpsesto" aria-label="GitHub">
+        <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38v-1.33c-2.23.48-2.7-1.07-2.7-1.07-.36-.92-.89-1.17-.89-1.17-.73-.5.06-.49.06-.49.8.06 1.23.83 1.23.83.72 1.22 1.87.87 2.33.67.07-.52.28-.87.5-1.07-1.78-.2-3.65-.89-3.65-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.07-1.87 3.75-3.66 3.95.29.25.54.73.54 1.48v2.2c0 .21.15.46.55.38A8 8 0 0 0 8 0Z"/></svg>
+      </a>
+      <a class="lp-btn lp-btn--ink" href="{{ (B ~ 'getting-started/quickstart/') | url }}">{{ t.get_started }}</a>
+    </div>
+  </div>
+</header>
+{% endblock %}
+
+{% block site_nav %}{% endblock %}
+{% block container %}{% endblock %}
+
+{% block tabs %}
+{% from "partials/landing_i18n.html" import STRINGS %}{% set es = config.theme.language == "es" %}{% set t = STRINGS["es" if es else "en"] %}{% set B = "es/" if es else "" %}
+<div class="lp" id="lp">
+
+  <!-- =========================================================== HERO -->
+  <section class="lp-hero" id="top">
+    <div class="lp-wrap">
+      <p class="lp-tag">{{ t.hero_eyebrow }}</p>
+      <div class="lp-hero__head">
+        <h1 class="lp-display">{{ t.hero_title }}</h1>
+        <div class="lp-hero__side">
+          <p class="lp-lead">{{ t.hero_lead }}</p>
+          <div class="lp-row">
+            <a class="lp-btn lp-btn--ink lp-btn--lg" href="{{ (B ~ 'getting-started/quickstart/') | url }}">{{ t.get_started }}</a>
+            <a class="lp-btn lp-btn--ghost lp-btn--lg" href="#how">{{ t.see_how }} <span aria-hidden="true">↓</span></a>
+          </div>
+        </div>
+      </div>
+
+      <figure class="lamp" id="lamp" aria-label="{{ t.lamp_aria }}">
+        <div class="lamp__stage" id="lamp-stage">
+          {% for layer in ["ink", "uv"] %}
+          <div class="pg pg--{{ layer }}"{% if layer == "uv" %} aria-hidden="true"{% endif %}>
+            <p class="pg__meta">{{ t.doc_meta }}</p>
+            <h3 class="pg__title">{{ t.doc_title }}</h3>
+            <p class="pg__authors">{{ t.doc_authors }}</p>
+            <h4 class="pg__h">{{ t.doc_abstract_h }}</h4>
+            <p class="pg__p">{{ t.doc_abstract }}</p>
+            <p class="pg__hidden"{% if layer == "ink" %} data-hidden="1"{% endif %}>{{ t.doc_hidden }}</p>
+            <h4 class="pg__h">{{ t.doc_intro_h }}</h4>
+            <p class="pg__p">{{ t.doc_intro }}</p>
+            <div class="pg__fig"><span>{{ t.doc_fig }}</span><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+            <p class="pg__tiny"{% if layer == "ink" %} data-hidden="2"{% endif %}>{{ t.doc_hidden2 }}</p>
+          </div>
+          {% endfor %}
+          <div class="lamp__ring" id="lamp-ring" aria-hidden="true"></div>
+          <p class="lamp__hint" id="lamp-hint" data-touch="{{ t.lamp_hint_touch }}">{{ t.lamp_hint }}</p>
+        </div>
+
+        <div class="term" aria-hidden="true">
+          <div class="term__bar"><i></i><i></i><i></i><span>{{ t.term_title }}</span></div>
+<div class="term__body">
+            <span class="tl"><span class="t-src">submission.pdf</span>: <span class="t-flag">FLAGGED</span> (2 high)</span>
+            <span class="t-find" data-find="1">
+              <span class="tl tl--head"><span class="t-high">high</span>    hidden instruction, page 1</span>
+              <span class="tl">pdf.background-colour: same colour as the background (#ffffff)</span>
+              <span class="tl t-quote">“{{ t.doc_hidden }}”</span>
+              <span class="tl">matched: en:override.ignore-previous (0.90), en:steer.positive-review (0.80)</span>
+            </span>
+            <span class="t-find" data-find="2">
+              <span class="tl tl--head"><span class="t-high">high</span>    hidden instruction, page 1</span>
+              <span class="tl">pdf.tiny-font: 1.00 pt font</span>
+              <span class="tl t-quote">“{{ t.doc_hidden2 }}”</span>
+              <span class="tl">matched: en:steer.recommend-acceptance (0.80)</span>
+            </span>
+          </div>
+        </div>
+      </figure>
+
+      <div class="lp-strip">
+        {% for k, v in t.strip %}<div><span>{{ k }}</span><b>{{ v }}</b></div>{% endfor %}
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================================================== PROBLEM -->
+  <section class="lp-sec lp-sand" id="problem">
+    <div class="lp-wrap">
+      <p class="lp-tag"><b>01</b>{{ t.p_eyebrow }}</p>
+      <div class="lp-split">
+        <h2 class="lp-h2">{{ t.p_title }}</h2>
+        <p class="lp-text">{{ t.p_text }}</p>
+      </div>
+      <div class="lp-cases">
+        {% for h, p, q in t.cases %}<article class="case"><h3>{{ h }}</h3><p>{{ p }}</p><code class="case__q" data-label="{{ t.case_hint }}"><span>{{ q }}</span></code></article>{% endfor %}
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ HOW -->
+  <section class="lp-sec lp-ink" id="how">
+    <div class="lp-wrap">
+      <p class="lp-tag"><b>02</b>{{ t.h_eyebrow }}</p>
+      <div class="lp-split">
+        <h2 class="lp-h2">{{ t.h_title }}</h2>
+        <p class="lp-text">{{ t.h_text }}</p>
+      </div>
+      <ol class="lp-steps">
+        {% for h, p in t.steps %}<li><span class="lp-steps__n">0{{ loop.index }}</span><h3>{{ h }}</h3><p>{{ p }}</p></li>{% endfor %}
+      </ol>
+      <div class="rd" id="rd" data-view="page">
+        <div class="rd__head"><span>{{ t.rd_title }}</span><span>{{ t.rd_interactive }}</span></div>
+        <div class="rd__tabs" role="tablist">
+          {% for tab in t.rd_tabs %}<button type="button" role="tab" data-view="{{ ['page', 'bare', 'diff'][loop.index0] }}"{% if loop.first %} class="is-on" aria-selected="true"{% else %} aria-selected="false"{% endif %}>{{ tab }}</button>{% endfor %}
+        </div>
+        <div class="rd__body">
+          <div class="rd__page">
+            {% for line in t.rd_lines %}<p class="rd__line rd__line--{{ loop.index }}{% if loop.index == 3 %} rd__line--hidden{% endif %}"><span>{{ line }}</span>{% if loop.index == 3 %}<em>{{ t.rd_hidden_tag }}</em>{% endif %}</p>{% endfor %}
+            <div class="rd__table"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          </div>
+          <p class="rd__note" data-page="{{ t.rd_note_page }}" data-bare="{{ t.rd_note_bare }}" data-diff="{{ t.rd_note_diff }}">{{ t.rd_note_page }}</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ USE -->
+  <section class="lp-sec lp-paper" id="use">
+    <div class="lp-wrap">
+      <p class="lp-tag"><b>03</b>{{ t.u_eyebrow }}</p>
+      <div class="lp-split">
+        <h2 class="lp-h2">{{ t.u_title }}</h2>
+        <p class="lp-text">{{ t.u_text }}</p>
+      </div>
+      <div class="lp-code">
+        <div class="lp-win">
+          <div class="lp-win__bar"><span>shell</span><span>palimpsesto</span></div>
+<pre class="lp-win__body"><code><span class="c">{{ t.c_comment1 }}</span>
+palimpsesto scan paper.pdf
+palimpsesto scan <span class="o">--jobs</span> 0 <span class="o">-f</span> jsonl <span class="o">-o</span> reports.jsonl papers/
+
+<span class="c">{{ t.c_comment2 }}</span>
+palimpsesto evaluate <span class="o">--jobs</span> 0 my-corpus/</code></pre>
+        </div>
+        <div class="lp-win">
+          <div class="lp-win__bar"><span>python</span><span>review.py</span></div>
+<pre class="lp-win__body"><code><span class="k">from</span> palimpsesto <span class="k">import</span> Scanner
+
+scanner = Scanner()  <span class="c">{{ t.py_comment }}</span>
+report = scanner.scan(<span class="s">"submission.pdf"</span>)
+
+<span class="k">if</span> report.verdict == <span class="s">"flagged"</span>:
+    <span class="k">for</span> finding <span class="k">in</span> report.findings:
+        print(finding.kind, finding.location.describe())</code></pre>
+        </div>
+      </div>
+      <div class="lp-links">
+        {% for path, h, p in t.links %}<a href="{{ (B ~ path) | url }}"><span class="lp-links__n">0{{ loop.index }}</span><h3>{{ h }}</h3><p>{{ p }}</p><span class="lp-links__go" aria-hidden="true">→</span></a>{% endfor %}
+      </div>
+    </div>
+  </section>
+
+  <!-- =========================================================== EVAL -->
+  <section class="lp-sec lp-sand" id="eval">
+    <div class="lp-wrap">
+      <p class="lp-tag"><b>04</b>{{ t.e_eyebrow }}</p>
+      <div class="lp-split">
+        <h2 class="lp-h2">{{ t.e_title }}</h2>
+        <p class="lp-text">{{ t.e_text }}</p>
+      </div>
+      <div class="lp-table" role="table">
+        <div class="lp-table__row lp-table__head" role="row">{% for h in t.e_head %}<span role="columnheader">{{ h }}</span>{% endfor %}</div>
+        {% for r in t.e_rows %}<div class="lp-table__row" role="row">{% for c in r %}{% if loop.first %}<b role="rowheader">{{ c }}</b>{% else %}<span role="cell"{% if loop.index == 2 %} class="is-us"{% endif %}>{{ c }}</span>{% endif %}{% endfor %}</div>{% endfor %}
+      </div>
+      <ol class="lp-steps lp-steps--3">
+        {% for h, p in t.e_cols %}<li><h3>{{ h }}</h3><p>{{ p }}</p></li>{% endfor %}
+      </ol>
+      <div class="lp-row">
+        <a class="lp-btn lp-btn--ghost" href="{{ (B ~ 'limitations/') | url }}">{{ t.e_btn_limits }}</a>
+        <a class="lp-btn lp-btn--ghost" href="{{ (B ~ 'about/paper/') | url }}">{{ t.e_btn_paper }}</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ FAQ -->
+  <section class="lp-sec lp-paper" id="faq">
+    <div class="lp-wrap lp-faq">
+      <div>
+        <p class="lp-tag"><b>05</b>{{ t.q_eyebrow }}</p>
+        <h2 class="lp-h2">{{ t.q_title }}</h2>
+      </div>
+      <div class="lp-faq__list">
+        {% for q, ans in t.faq %}<details{% if loop.first %} open{% endif %}><summary>{{ q }}</summary><p>{{ ans | replace("{limits}", (B ~ "limitations/") | url) | replace("{paper}", (B ~ "about/paper/") | url) }}</p></details>{% endfor %}
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ CTA -->
+  <section class="lp-sec lp-ink lp-cta">
+    <div class="lp-wrap">
+      <h2 class="lp-display lp-display--md">{{ t.cta_title }}</h2>
+      <p class="lp-lead">{{ t.cta_lead }}</p>
+      <div class="lp-install">
+        <span>$</span><code id="lp-install-cmd">pip install palimpsesto-scan</code>
+        <button class="lp-install__copy" type="button" data-copied="{{ t.copied }}">{{ t["copy"] }}</button>
+      </div>
+      <div class="lp-row">
+        <a class="lp-btn lp-btn--paper lp-btn--lg" href="{{ (B ~ 'getting-started/quickstart/') | url }}">{{ t.read_quick }}</a>
+        <a class="lp-btn lp-btn--ghost lp-btn--lg" href="https://github.com/antoniopaya22/palimpsesto">{{ t.star }}</a>
+      </div>
+    </div>
+  </section>
+</div>
+{% endblock %}
+
+{% block footer %}
+{% from "partials/landing_i18n.html" import STRINGS %}{% set es = config.theme.language == "es" %}{% set t = STRINGS["es" if es else "en"] %}{% set B = "es/" if es else "" %}
+<footer class="lp-foot">
+  <div class="lp-wrap lp-foot__grid">
+    <div>
+      <a class="lp-brand" href="{{ (B or '.') | url }}"><img src="{{ 'assets/logo-light.svg' | url }}" alt="" width="22" height="22"><span>palimpsesto</span></a>
+      <p>{{ t.foot_desc }}</p>
+    </div>
+    {% for title, links in t.foot_cols %}<div><h4>{{ title }}</h4>
+      {% for href, label in links %}<a href="{{ href if href.startswith('http') else (B ~ href) | url }}">{{ label }}</a>{% endfor %}</div>{% endfor %}
+  </div>
+  <div class="lp-wrap"><div class="lp-foot__base"><span>© 2026 Antonio Payá González</span><span>Apache 2.0</span></div></div>
+</footer>
+{% endblock %}
+
+{% block scripts %}
+{{ super() }}
+<script src="{{ 'javascripts/home.js' | url }}"></script>
+{% endblock %}

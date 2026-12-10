@@ -170,6 +170,8 @@ class LimitsConfig:
 
 @dataclass(slots=True)
 class Config:
+    """Every setting, grouped as in `palimpsesto.toml`. Build it with `load_config`."""
+
     profile: str = "standard"
     #: Language codes of the lexicons to load, or ["all"] for every bundled one.
     languages: list[str] = field(default_factory=lambda: ["all"])

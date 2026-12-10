@@ -14,7 +14,7 @@ The config file is the one given with `--config`, else the one named by
 `$PALIMPSESTO_CONFIG`, else `palimpsesto.toml` in the working directory if
 there is one. `palimpsesto config` prints the settings that would be in effect,
 as TOML you can save and edit. A commented starting point is in
-[`palimpsesto.example.toml`](../palimpsesto.example.toml).
+[`palimpsesto.example.toml`](https://github.com/antoniopaya22/palimpsesto/blob/main/palimpsesto.example.toml).
 
 Unknown keys are an error, not a warning. A misspelt setting that is silently
 ignored is the worst kind of bug in a tool whose job is to raise alarms.

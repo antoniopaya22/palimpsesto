@@ -1,0 +1,180 @@
+/* ==========================================================================
+   palimpsesto documentation theme for MkDocs Material, in the design system
+   of the landing page: Newsreader for headings, Instrument Sans for text,
+   JetBrains Mono for code; vellum and iron-gall ink, ultraviolet for links
+   and for what the lamp reveals, rubric red for what is flagged. */
+
+:root {
+  --md-text-font: "Instrument Sans";
+  --md-code-font: "JetBrains Mono";
+  --ps-radius: 14px;
+  --ps-radius-sm: 9px;
+  --ps-ink: #1c1a17;
+  --ps-vellum: #faf7f0;
+  --ps-uv: #7c5cff;
+  --ps-rubric: #b3261e;
+  --ps-serif: "Newsreader", Georgia, serif;
+  --ps-mono: "JetBrains Mono", ui-monospace, monospace;
+  --ps-sig: var(--ps-uv);
+}
+
+/* ---- Palette ------------------------------------------------------------ */
+
+[data-md-color-scheme="default"] {
+  --ps-bg: #faf7f0;
+  --ps-bg-soft: #f2ecdf;
+  --ps-surface: #ffffff;
+  --ps-line: #e6dece;
+  --ps-line-strong: #d3c8b3;
+  --ps-head: #1c1a17;
+  --ps-text: #3b3630;
+  --ps-muted: #766e62;
+  --ps-link: #5a3fd4;
+  --ps-link-hover: #3f2a9e;
+  --ps-header-bg: #f2ecdf;
+  --ps-header-fg: #1c1a17;
+  --ps-header-muted: #3b3630;
+  --ps-header-line: rgba(28, 26, 23, .12);
+  --ps-cta-bg: #1c1a17;
+  --ps-cta-fg: #faf7f0;
+  --md-default-bg-color: var(--ps-bg);
+  --md-default-fg-color: #1c1a17e6;
+  --md-default-fg-color--light: #1c1a17a3;
+  --md-typeset-color: var(--ps-text);
+  --md-typeset-a-color: var(--ps-link);
+  --md-code-bg-color: #f2ecdf;
+  --md-code-fg-color: #27231e;
+}
+
+[data-md-color-scheme="slate"] {
+  --md-hue: 265;
+  --ps-bg: #141218;
+  --ps-bg-soft: #1c1922;
+  --ps-surface: #1c1922;
+  --ps-line: #2b2733;
+  --ps-line-strong: #3b3545;
+  --ps-head: #f4efe4;
+  --ps-text: #d7d0c4;
+  --ps-muted: #958c9d;
+  --ps-link: #a996ff;
+  --ps-link-hover: #cbbdff;
+  --ps-header-bg: #0e0c12;
+  --ps-header-fg: #f4efe4;
+  --ps-header-muted: #bdb5c4;
+  --ps-header-line: rgba(244, 239, 228, .1);
+  --ps-cta-bg: #f4efe4;
+  --ps-cta-fg: #1c1a17;
+  --md-default-bg-color: var(--ps-bg);
+  --md-default-fg-color: #f4efe4e6;
+  --md-default-fg-color--light: #f4efe4a3;
+  --md-typeset-color: var(--ps-text);
+  --md-typeset-a-color: var(--ps-link);
+  --md-code-bg-color: #1c1922;
+}
+
+[data-md-color-primary="custom"] {
+  --md-primary-fg-color: var(--ps-header-bg);
+  --md-primary-fg-color--light: var(--ps-header-bg);
+  --md-primary-fg-color--dark: var(--ps-header-bg);
+  --md-primary-bg-color: var(--ps-header-fg);
+  --md-primary-bg-color--light: var(--ps-header-muted);
+}
+
+[data-md-color-accent="custom"] {
+  --md-accent-fg-color: var(--ps-link);
+  --md-accent-fg-color--transparent: #7c5cff1f;
+  --md-accent-bg-color: #ffffff;
+}
+
+/* ---- Documentation pages ------------------------------------------------ */
+
+.md-grid { max-width: 64rem; }
+.md-typeset { font-size: 0.82rem; line-height: 1.7; }
+.md-typeset h1, .md-typeset h2, .md-typeset h3, .md-typeset h4 { color: var(--ps-head); letter-spacing: -0.01em; }
+.md-typeset h1, .md-typeset h2 { font-family: var(--ps-serif); }
+.md-typeset h1 { font-weight: 500; font-size: 2.5em; letter-spacing: -0.02em; margin-bottom: 0.8em; }
+.md-typeset h2 { font-weight: 500; font-size: 1.65em; letter-spacing: -0.015em; margin-top: 2.2em; }
+.md-typeset h3 { font-weight: 600; font-size: 1.12em; }
+.md-typeset h1 code, .md-typeset h2 code { padding: 0 0.15em; background: none; font-size: 0.85em; color: var(--ps-link); }
+.md-typeset a { text-underline-offset: 3px; }
+.md-typeset a:hover { color: var(--ps-link-hover); }
+
+.md-nav { font-size: 0.72rem; }
+.md-nav__item--section > .md-nav__link { font: 500 0.62rem/1.4 var(--ps-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ps-muted); }
+.md-nav__link--active { color: var(--ps-head) !important; font-weight: 600; }
+.md-sidebar--primary .md-nav__link--active { position: relative; }
+.md-sidebar--primary .md-nav__link--active::before { content: ""; position: absolute; left: -0.65rem; top: 50%; width: 0.4rem; height: 2px; margin-top: -1px; background: var(--ps-sig); }
+.md-nav__link:hover { color: var(--ps-link) !important; }
+.md-sidebar--secondary .md-nav__title { font: 500 0.62rem/1.4 var(--ps-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ps-muted); }
+
+.md-footer { background: var(--ps-ink); color: #efe9dc; }
+.md-footer-meta { background: #121010; }
+.md-footer__title { font-weight: 500; }
+
+.md-typeset table:not([class]) { border: 0; border-top: 1px solid var(--ps-head); border-radius: 0; font-size: 0.74rem; box-shadow: none; }
+.md-typeset table:not([class]) th { background: none; color: var(--ps-muted); font: 500 0.62rem/1.4 var(--ps-mono); letter-spacing: 0.08em; text-transform: uppercase; }
+.md-typeset table:not([class]) td { border-color: var(--ps-line); }
+
+.md-typeset .admonition, .md-typeset details { border-radius: var(--ps-radius-sm); border-width: 0 0 0 3px; box-shadow: none; font-size: 0.78rem; background: var(--ps-bg-soft); }
+.md-typeset .admonition-title, .md-typeset summary { background: none !important; font-weight: 600; }
+.md-typeset pre > code, .md-typeset .highlight pre { border-radius: var(--ps-radius-sm); }
+.md-typeset .highlight { border-radius: var(--ps-radius-sm); }
+.md-typeset :not(pre) > code { border-radius: 5px; }
+.md-typeset .tabbed-set { border-radius: var(--ps-radius-sm); }
+
+.md-typeset .md-button { border-radius: 999px; font-weight: 500; border-color: var(--ps-line-strong); color: var(--ps-head); }
+.md-typeset .md-button:hover { background: var(--ps-head); border-color: var(--ps-head); color: var(--ps-bg); }
+.md-typeset .md-button--primary { background: var(--ps-cta-bg); border-color: var(--ps-cta-bg); color: var(--ps-cta-fg); }
+.md-typeset .md-button--primary:hover { background: var(--ps-link); border-color: var(--ps-link); color: var(--ps-cta-fg); }
+
+.md-typeset .grid.cards > ul > li, .md-typeset .grid > .card {
+  border: 0;
+  border-radius: var(--ps-radius);
+  background: var(--ps-bg-soft);
+  box-shadow: none;
+  transition: background 0.2s ease;
+}
+.md-typeset .grid.cards > ul > li:hover, .md-typeset .grid > .card:hover { background: var(--ps-line); }
+
+/* ---- Product header (overrides/partials/header.html) -------------------- */
+
+.site-header { background: var(--ps-header-bg); color: var(--ps-header-fg); box-shadow: 0 1px 0 var(--ps-header-line); }
+.site-header .md-header__inner { gap: 0.2rem; }
+.site-brand.md-logo { display: inline-flex; align-items: center; gap: 0.5rem; margin-right: 0.6rem; color: var(--ps-header-fg); text-decoration: none; }
+.site-header .site-brand__name { font-family: var(--ps-serif); font-size: 1.05rem; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; }
+.site-nav { display: flex; align-items: center; gap: 0.2rem; margin: 0 0 0 0.6rem; padding: 0; list-style: none; }
+.site-nav li { margin: 0; }
+.site-nav__link { display: block; padding: 0.35rem 0.6rem; border-radius: 999px; color: var(--ps-header-muted) !important; font-size: 0.7rem; font-weight: 500; text-decoration: none; transition: color 0.15s ease, background 0.15s ease; }
+.site-nav__link:hover { color: var(--ps-header-fg) !important; background: var(--ps-header-line); }
+.site-nav__link.is-active { color: var(--ps-header-fg) !important; box-shadow: inset 0 0 0 1px var(--ps-header-line); }
+.site-header__spacer { flex: 1; }
+.site-header__repo { color: var(--ps-header-muted); }
+.site-header__repo:hover { color: var(--ps-header-fg); }
+.site-header__cta { margin-left: 0.4rem; padding: 0.42rem 0.9rem; border-radius: 999px; background: var(--ps-cta-bg); color: var(--ps-cta-fg) !important; font-size: 0.68rem; font-weight: 500; white-space: nowrap; text-decoration: none; transition: opacity 0.15s ease; }
+.site-header__cta:hover { opacity: 0.85; }
+.site-header .md-select__inner { font-size: 0.7rem; }
+.site-header .md-search__form { background: var(--ps-header-line); }
+.site-header .md-search__form:hover { background: var(--ps-header-line); box-shadow: inset 0 0 0 1px var(--ps-header-line); }
+[data-md-color-scheme="default"] .site-header .md-search__input::placeholder { color: #3b3630; }
+
+@media screen and (max-width: 59.9844em) {
+  .site-nav, .site-header__cta { display: none; }
+  .site-header .md-header__inner > label[for="__drawer"] { order: 10; }
+}
+@media screen and (min-width: 76.25em) {
+  .site-header label[for="__drawer"] { display: none; }
+}
+
+.site-brand svg { width: 1.3rem; height: 1.3rem; fill: none !important; }
+.md-header__button.md-logo svg, .md-nav__button.md-logo svg { fill: none !important; }
+
+/* ---- API reference (mkdocstrings) ---------------------------------------- */
+
+.md-typeset .doc-heading code { background: none; color: var(--ps-head); font-weight: 600; }
+.md-typeset .doc-symbol { border-radius: 5px; }
+.md-typeset .doc-contents { padding-left: 0.2rem; }
+.md-typeset .doc-signature { font-size: 0.72rem; }
+
+/* ---- Command help --------------------------------------------------------- */
+
+.md-typeset .language-text.highlight pre { font-size: 0.72rem; }

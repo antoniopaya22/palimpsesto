@@ -86,7 +86,16 @@ _NOT_READABLE = Concealment(
 
 
 class Scanner:
-    """Holds the detectors, so that scanning many files loads models once."""
+    """Holds the detectors, so that scanning many files loads models once.
+
+    Build one and reuse it: creating it loads the lexicons and, if they are
+    configured, the classifier model and the OCR engine; scanning does not.
+    A scanner is not thread-safe, because PDFium is not. Use one per process.
+
+    Args:
+        config: The settings, from `load_config`. Without one, the settings
+            are read the way the command line reads them.
+    """
 
     def __init__(self, config: Config | None = None) -> None:
         self.config = config or load_config()
@@ -98,6 +107,20 @@ class Scanner:
             self._ocr = PageReader(self.config.ocr, self.config.languages)
 
     def scan(self, path: str | os.PathLike[str]) -> Report:
+        """Scan a file.
+
+        Args:
+            path: The document. Its format is told from its first bytes,
+                and from its extension when those are not enough.
+
+        Returns:
+            The report: verdict, findings, warnings and the settings used.
+
+        Raises:
+            ExtractionError: The file is damaged, encrypted, too large or in
+                a format palimpsesto does not read.
+            OSError: The file cannot be opened.
+        """
         path = Path(path)
         size = path.stat().st_size
         limit = self.config.limits.max_file_mb * 1024 * 1024
@@ -108,6 +131,18 @@ class Scanner:
         return self.scan_bytes(path.read_bytes(), name=str(path))
 
     def scan_bytes(self, data: bytes, name: str = "document") -> Report:
+        """Scan a document already in memory.
+
+        Args:
+            data: The bytes of the document.
+            name: Used to help recognise the format and to label the report.
+
+        Returns:
+            The report, as for `scan`.
+
+        Raises:
+            ExtractionError: The document cannot be read.
+        """
         started = time.perf_counter()
         if len(data) > self.config.limits.max_file_mb * 1024 * 1024:
             raise ExtractionError(f"document is over the {self.config.limits.max_file_mb} MB limit")
@@ -423,11 +458,17 @@ class Scanner:
 
 
 def scan(path: str | os.PathLike[str], config: Config | None = None) -> Report:
-    """Scan one file. For more than a few files, build a `Scanner` and reuse it."""
+    """Scan one file. For more than a few files, build a `Scanner` and reuse it.
+
+    Args:
+        path: The document.
+        config: The settings; by default those the command line would use.
+    """
     return Scanner(config).scan(path)
 
 
 def scan_bytes(data: bytes, name: str = "document", config: Config | None = None) -> Report:
+    """Scan one document in memory. See `Scanner.scan_bytes`."""
     return Scanner(config).scan_bytes(data, name)
 
 

@@ -12,3 +12,6 @@ build/
 /out/
 /corpus/
 palimpsesto.toml
+
+# built documentation site
+/site/

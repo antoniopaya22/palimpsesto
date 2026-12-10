@@ -35,11 +35,14 @@ dependencies = [
 ocr = ["pytesseract>=0.3.10", "pillow>=10"]
 classifier = ["transformers>=4.44", "torch>=2.2"]
 dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.11"]
+docs = ["mkdocs-material>=9.5", "mkdocstrings[python]>=0.25", "mkdocs-static-i18n>=1.2"]
 
 [project.scripts]
 palimpsesto = "palimpsesto.cli:main"
 
 [project.urls]
+Homepage = "https://antoniopaya22.github.io/palimpsesto/"
+Documentation = "https://antoniopaya22.github.io/palimpsesto/"
 Repository = "https://github.com/antoniopaya22/palimpsesto"
 Issues = "https://github.com/antoniopaya22/palimpsesto/issues"
 
