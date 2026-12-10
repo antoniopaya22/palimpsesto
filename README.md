@@ -1,8 +1,42 @@
+<div align="center">
+
+<a href="https://antoniopaya22.github.io/palimpsesto/">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/antoniopaya22/palimpsesto/main/docs/assets/logo-light.svg">
+    <img src="https://raw.githubusercontent.com/antoniopaya22/palimpsesto/main/docs/assets/logo.svg" alt="" width="84">
+  </picture>
+</a>
+
 # palimpsesto
 
-Finds text that a document shows to a language model but not to a person.
+**Finds text that a document shows to a language model but not to a person.**
 
-**Documentation: [antoniopaya22.github.io/palimpsesto](https://antoniopaya22.github.io/palimpsesto/)**
+[![PyPI](https://img.shields.io/pypi/v/palimpsesto-scan?color=7c5cff&label=PyPI)](https://pypi.org/project/palimpsesto-scan/)
+[![Python](https://img.shields.io/pypi/pyversions/palimpsesto-scan?color=7c5cff)](https://pypi.org/project/palimpsesto-scan/)
+[![CI](https://img.shields.io/github/actions/workflow/status/antoniopaya22/palimpsesto/ci.yml?branch=main&label=CI)](https://github.com/antoniopaya22/palimpsesto/actions/workflows/ci.yml)
+[![Docs](https://img.shields.io/github/actions/workflow/status/antoniopaya22/palimpsesto/docs.yml?branch=main&label=docs)](https://antoniopaya22.github.io/palimpsesto/)
+[![License](https://img.shields.io/pypi/l/palimpsesto-scan?color=blue)](https://github.com/antoniopaya22/palimpsesto/blob/main/LICENSE)
+<br>
+[![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
+[![Checked with mypy](https://img.shields.io/badge/mypy-checked-2a6db2)](https://mypy-lang.org/)
+[![Typed](https://img.shields.io/badge/typing-typed-2a6db2)](https://peps.python.org/pep-0561/)
+[![Formats](https://img.shields.io/badge/formats-PDF%20%C2%B7%20DOCX%20%C2%B7%20HTML%20%C2%B7%20LaTeX%20%C2%B7%20Markdown-1c1a17)](https://antoniopaya22.github.io/palimpsesto/how-it-works/)
+[![Languages](https://img.shields.io/badge/rules-en%20es%20pt%20fr%20de%20it%20zh%20ja-1c1a17)](https://antoniopaya22.github.io/palimpsesto/languages/)
+
+[**Documentation**](https://antoniopaya22.github.io/palimpsesto/) ·
+[Quickstart](https://antoniopaya22.github.io/palimpsesto/getting-started/quickstart/) ·
+[Command line](https://antoniopaya22.github.io/palimpsesto/cli/) ·
+[Python API](https://antoniopaya22.github.io/palimpsesto/reference/) ·
+[Changelog](https://github.com/antoniopaya22/palimpsesto/blob/main/CHANGELOG.md) ·
+[Paper](https://github.com/antoniopaya22/palimpsesto-paper)
+
+<br>
+
+<a href="https://antoniopaya22.github.io/palimpsesto/"><img src="https://raw.githubusercontent.com/antoniopaya22/palimpsesto/main/docs/assets/readme/hero.png" alt="A manuscript page with a hidden line revealed under a UV lamp, next to the palimpsesto report that flags it" width="860"></a>
+
+</div>
+
+<br>
 
 Reviewers, recruiters, procurement officers and court clerks increasingly hand
 documents to an LLM before, or instead of, reading them. Some authors have
@@ -123,7 +157,7 @@ means hidden text that does not, which in ordinary papers is mostly figure
 labels that leave no ink and running heads outside the page; `error` is a file
 that could not be read. Each report says what was hidden, on which page, how,
 and why it was or was not taken for an instruction
-([reports](docs/reports.md)).
+([reports](https://antoniopaya22.github.io/palimpsesto/reports/)).
 
 If you know which papers carry a hidden prompt, put those in `bad/` and the
 rest in `good/`, and `palimpsesto evaluate` counts what was found, what was
@@ -152,8 +186,8 @@ answer.
 
 Everything a profile does is an ordinary setting in `palimpsesto.toml`, so the
 profiles are starting points rather than a fixed menu. See
-[`palimpsesto.example.toml`](palimpsesto.example.toml) and
-[docs/configuration.md](docs/configuration.md).
+[`palimpsesto.example.toml`](https://github.com/antoniopaya22/palimpsesto/blob/main/palimpsesto.example.toml) and
+[the configuration guide](https://antoniopaya22.github.io/palimpsesto/configuration/).
 
 ## How well does it work
 
@@ -230,7 +264,7 @@ It does not tell you who hid the text or why, and it should not be wired to an
 automatic rejection. Without OCR it does not notice fonts that display one
 thing and encode another, or prompts drawn inside images. Rule files can be
 evaded by rephrasing, in which case you get "hidden text" instead of "hidden
-instruction". The full list is in [docs/limitations.md](docs/limitations.md)
+instruction". The full list is in [the limitations](https://antoniopaya22.github.io/palimpsesto/limitations/)
 and is worth reading before relying on a clean verdict.
 
 ## Documentation
@@ -238,14 +272,15 @@ and is worth reading before relying on a clean verdict.
 The documentation is published at
 [antoniopaya22.github.io/palimpsesto](https://antoniopaya22.github.io/palimpsesto/),
 with a getting-started guide, the command-line reference and the Python API.
-The guides are also readable here:
+The guides:
 
-- [How it works](docs/how-it-works.md)
-- [Configuration](docs/configuration.md)
-- [Languages, and writing rule files](docs/languages.md)
-- [Reports: JSON schema, finding kinds, technique names](docs/reports.md)
-- [Integration: Python, CLI, HTTP service, OJS](docs/integration.md)
-- [Limitations](docs/limitations.md)
+- [How it works](https://antoniopaya22.github.io/palimpsesto/how-it-works/)
+- [Configuration](https://antoniopaya22.github.io/palimpsesto/configuration/)
+- [Languages, and writing rule files](https://antoniopaya22.github.io/palimpsesto/languages/)
+- [Reports: JSON schema, finding kinds, technique names](https://antoniopaya22.github.io/palimpsesto/reports/)
+- [Integration: Python, CLI, HTTP service, OJS](https://antoniopaya22.github.io/palimpsesto/integration/)
+- [Limitations](https://antoniopaya22.github.io/palimpsesto/limitations/)
+- [Command line](https://antoniopaya22.github.io/palimpsesto/cli/) and [Python API](https://antoniopaya22.github.io/palimpsesto/reference/) reference
 - [palimpsesto-paper](https://github.com/antoniopaya22/palimpsesto-paper): the
   preprint, the benchmarks, and a survey in Spanish of the incidents, the
   literature and the existing tools
@@ -256,6 +291,28 @@ The guides are also readable here:
 the first tool built for this problem and is the reason this one exists. Its
 test corpus made it possible to measure anything at all.
 
+## Contributing
+
+Bug reports, false alarms, missed prompts and rule files for new languages are
+all welcome. [CONTRIBUTING.md](https://github.com/antoniopaya22/palimpsesto/blob/main/CONTRIBUTING.md) says how to set
+up the project and run the checks; please report security problems as
+[SECURITY.md](https://github.com/antoniopaya22/palimpsesto/blob/main/SECURITY.md) describes, not in a public issue.
+
+## Citing
+
+If you use palimpsesto in research, please cite it. GitHub's *Cite this
+repository* button gives the reference from [CITATION.cff](https://github.com/antoniopaya22/palimpsesto/blob/main/CITATION.cff):
+
+```bibtex
+@software{paya_palimpsesto,
+  author  = {Payá González, Antonio},
+  title   = {palimpsesto: a prompt injection detector for documents},
+  url     = {https://github.com/antoniopaya22/palimpsesto},
+  version = {0.1.0},
+  license = {Apache-2.0}
+}
+```
+
 ## Licence
 
-Apache-2.0. See [LICENSE](LICENSE).
+Apache-2.0. See [LICENSE](https://github.com/antoniopaya22/palimpsesto/blob/main/LICENSE).
