@@ -82,16 +82,16 @@
 /* ---- Documentation pages ------------------------------------------------ */
 
 .md-grid { max-width: 64rem; }
-.md-typeset { font-size: 0.8rem; line-height: 1.65; }
+.md-typeset { font-size: 0.74rem; line-height: 1.65; }
 .md-typeset h1, .md-typeset h2, .md-typeset h3, .md-typeset h4 { color: var(--ps-head); font-weight: 600; letter-spacing: -0.025em; }
-.md-typeset h1 { font-size: 1.9em; margin-bottom: 0.9em; }
-.md-typeset h2 { font-size: 1.4em; margin-top: 2em; }
+.md-typeset h1 { font-size: 1.8em; margin-bottom: 0.9em; }
+.md-typeset h2 { font-size: 1.35em; margin-top: 2em; }
 .md-typeset h3 { font-size: 1.1em; }
 .md-typeset h1 code, .md-typeset h2 code { padding: 0 0.15em; background: none; font-size: 0.85em; color: var(--ps-link); }
 .md-typeset a { text-underline-offset: 3px; }
 .md-typeset a:hover { color: var(--ps-link-hover); }
 
-.md-nav { font-size: 0.72rem; }
+.md-nav { font-size: 0.68rem; }
 .md-nav__item--section > .md-nav__link { font-weight: 600; color: var(--ps-head); }
 .md-nav__link--active { color: var(--ps-head) !important; font-weight: 600; }
 .md-sidebar--primary .md-nav__link--active { color: var(--ps-link) !important; }
@@ -132,10 +132,10 @@
 .site-header { background: var(--ps-header-bg); color: var(--ps-header-fg); box-shadow: 0 1px 0 var(--ps-header-line); }
 .site-header .md-header__inner { gap: 0.2rem; }
 .site-brand.md-logo { display: inline-flex; align-items: center; gap: 0.5rem; margin-right: 0.6rem; color: var(--ps-header-fg); text-decoration: none; }
-.site-header .site-brand__name { font-size: 0.9rem; font-weight: 600; white-space: nowrap; }
+.site-header .site-brand__name { font-size: 0.82rem; font-weight: 600; white-space: nowrap; }
 .site-nav { display: flex; align-items: center; gap: 0.2rem; margin: 0 0 0 0.6rem; padding: 0; list-style: none; }
 .site-nav li { margin: 0; }
-.site-nav__link { display: block; white-space: nowrap; padding: 0.35rem 0.6rem; border-radius: var(--ps-radius-sm); color: var(--ps-header-muted) !important; font-size: 0.7rem; font-weight: 500; text-decoration: none; transition: color 0.15s ease, background 0.15s ease; }
+.site-nav__link { display: block; white-space: nowrap; padding: 0.35rem 0.6rem; border-radius: var(--ps-radius-sm); color: var(--ps-header-muted) !important; font-size: 0.66rem; font-weight: 500; text-decoration: none; transition: color 0.15s ease, background 0.15s ease; }
 .site-nav__link:hover { color: var(--ps-header-fg) !important; background: var(--ps-header-line); }
 .site-nav__link.is-active { color: var(--ps-header-fg) !important; font-weight: 600; }
 .site-header__spacer { flex: 1; }
