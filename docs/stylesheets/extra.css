@@ -1,9 +1,9 @@
-/* palimpsesto documentation theme for MkDocs Material: system fonts, white
-   pages, violet links, as on the landing page. */
+/* palimpsesto documentation theme for MkDocs Material: Geist, white pages,
+   violet links, as on the landing page. */
 
 :root {
-  --md-text-font: system-ui;
-  --md-code-font: ui-monospace;
+  --md-text-font: "Geist";
+  --md-code-font: "Geist Mono";
   --ps-radius: 10px;
   --ps-radius-sm: 6px;
   --ps-ink: #111318;
@@ -83,7 +83,7 @@
 
 .md-grid { max-width: 64rem; }
 .md-typeset { font-size: 0.8rem; line-height: 1.65; }
-.md-typeset h1, .md-typeset h2, .md-typeset h3, .md-typeset h4 { color: var(--ps-head); font-weight: 600; letter-spacing: -0.01em; }
+.md-typeset h1, .md-typeset h2, .md-typeset h3, .md-typeset h4 { color: var(--ps-head); font-weight: 600; letter-spacing: -0.025em; }
 .md-typeset h1 { font-size: 1.9em; margin-bottom: 0.9em; }
 .md-typeset h2 { font-size: 1.4em; margin-top: 2em; }
 .md-typeset h3 { font-size: 1.1em; }
@@ -135,7 +135,7 @@
 .site-header .site-brand__name { font-size: 0.9rem; font-weight: 600; white-space: nowrap; }
 .site-nav { display: flex; align-items: center; gap: 0.2rem; margin: 0 0 0 0.6rem; padding: 0; list-style: none; }
 .site-nav li { margin: 0; }
-.site-nav__link { display: block; padding: 0.35rem 0.6rem; border-radius: var(--ps-radius-sm); color: var(--ps-header-muted) !important; font-size: 0.7rem; font-weight: 500; text-decoration: none; transition: color 0.15s ease, background 0.15s ease; }
+.site-nav__link { display: block; white-space: nowrap; padding: 0.35rem 0.6rem; border-radius: var(--ps-radius-sm); color: var(--ps-header-muted) !important; font-size: 0.7rem; font-weight: 500; text-decoration: none; transition: color 0.15s ease, background 0.15s ease; }
 .site-nav__link:hover { color: var(--ps-header-fg) !important; background: var(--ps-header-line); }
 .site-nav__link.is-active { color: var(--ps-header-fg) !important; font-weight: 600; }
 .site-header__spacer { flex: 1; }
@@ -148,8 +148,11 @@
 .site-header .md-search__form:hover { background: var(--ps-bg-soft); }
 [data-md-color-scheme="default"] .site-header .md-search__input::placeholder { color: #6b7280; }
 
+@media screen and (max-width: 76.2344em) {
+  .site-nav { display: none; }
+}
 @media screen and (max-width: 59.9844em) {
-  .site-nav, .site-header__cta { display: none; }
+  .site-header__cta { display: none; }
   .site-header .md-header__inner > label[for="__drawer"] { order: 10; }
 }
 @media screen and (min-width: 76.25em) {

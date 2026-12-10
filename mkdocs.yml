@@ -156,10 +156,10 @@ extra_css:
 
 extra:
   header_nav:
-    - { title: Docs, title_es: Documentación, url: getting-started/, section: getting-started/ }
+    - { title: Docs, title_es: Docs, url: getting-started/, section: getting-started/ }
     - { title: Guide, title_es: Guía, url: how-it-works/, sections: [how-it-works/, configuration/, reports/, languages/, integration/, limitations/] }
     - { title: CLI, title_es: CLI, url: cli/, section: cli/ }
-    - { title: Python API, title_es: API de Python, url: reference/, section: reference/ }
+    - { title: Python API, title_es: API, url: reference/, section: reference/ }
     - { title: About, title_es: Acerca de, url: about/changelog/, section: about/ }
   header_cta: { title: Get started, title_es: Empezar, url: getting-started/quickstart/ }
   social:

@@ -1,5 +1,5 @@
 /* palimpsesto landing page: the ultraviolet lamp, the render comparison, the
-   install command. No dependencies. */
+   tabs of code and the copy buttons. No dependencies. */
 (function () {
   "use strict";
 
@@ -114,15 +114,43 @@
     });
   }
 
-  /* ---- Copy the install command ----------------------------------------- */
-  var copy = document.querySelector(".lp-install__copy");
-  var cmd = document.getElementById("lp-install-cmd");
-  if (copy && cmd && navigator.clipboard) {
-    var label = copy.textContent;
-    copy.addEventListener("click", function () {
-      navigator.clipboard.writeText(cmd.textContent).then(function () {
-        copy.textContent = copy.dataset.copied;
-        setTimeout(function () { copy.textContent = label; }, 1600);
+  /* ---- Tabs of code -------------------------------------------------------- */
+  Array.prototype.forEach.call(document.querySelectorAll("[data-tabs]"), function (box) {
+    var buttons = box.querySelectorAll('[role="tab"]');
+    var panes = box.querySelectorAll(".code__pane");
+    Array.prototype.forEach.call(buttons, function (button, i) {
+      button.addEventListener("click", function () {
+        Array.prototype.forEach.call(buttons, function (other, j) {
+          other.classList.toggle("is-on", i === j);
+          other.setAttribute("aria-selected", i === j ? "true" : "false");
+          if (panes[j]) panes[j].classList.toggle("is-on", i === j);
+        });
+      });
+    });
+  });
+
+  /* ---- Copy buttons ------------------------------------------------------------ */
+  // Copies the command beside the button, or the commands of the visible pane
+  // without their prompts and comments.
+  var textFor = function (button) {
+    var src = button.parentElement.querySelector("[data-copy-src]");
+    if (src) return src.textContent.trim();
+    var pane = button.closest("[data-tabs]").querySelector(".code__pane.is-on");
+    var lines = pane.textContent.split("\n");
+    var commands = lines.filter(function (l) { return l.indexOf("$ ") === 0; });
+    if (commands.length) return commands.map(function (l) { return l.slice(2); }).join("\n");
+    return lines.filter(function (l) { return l.trim().indexOf("#") !== 0; }).join("\n").trim();
+  };
+  if (navigator.clipboard) {
+    Array.prototype.forEach.call(document.querySelectorAll("[data-copy]"), function (button) {
+      var label = button.querySelector("span");
+      var original = label ? label.textContent : "";
+      button.addEventListener("click", function () {
+        navigator.clipboard.writeText(textFor(button)).then(function () {
+          button.classList.add("is-done");
+          if (label) label.textContent = button.dataset.copied;
+          setTimeout(function () { button.classList.remove("is-done"); if (label) label.textContent = original; }, 1600);
+        });
       });
     });
   }
