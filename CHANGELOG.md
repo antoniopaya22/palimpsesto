@@ -4,7 +4,7 @@ Notable changes, newest first. Versions follow [semantic versioning](https://sem
 before 1.0 a minor version may change defaults or the meaning of a setting, and
 the changelog will say so.
 
-## 0.1.0 (unreleased)
+## 0.1.0 (10 December 2026)
 
 First version.
 
