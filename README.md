@@ -162,11 +162,11 @@ with the preprint they were written for.
 
 Most corpora we measured on were looked at while the scanner was written, and
 the bugs they showed were fixed. This sample was not. The scanner was frozen
-(commit `2673862`), a new sample was drawn from the same kinds of source with
-every document we had already seen left out, and the scanner and the other
-open-source detectors we could run offline were run on it once, each with its
-defaults. Nothing was changed afterwards. Each cell is documents with the
-tool's alarm / documents with any report:
+(commit `7e01a00`, tag `paper-frozen`), a new sample was drawn from the same
+kinds of source with every document we had already seen left out, and the
+scanner and the other open-source detectors we could run offline were run on
+it once, each with its defaults. Nothing was changed afterwards. Each cell is
+documents with the tool's alarm / documents with any report:
 
 | | palimpsesto | + classifier | hidden-text-detector | Andy8647's scanner | Bayyinah | hiddenprompt-scan |
 | --- | --- | --- | --- | --- | --- | --- |
