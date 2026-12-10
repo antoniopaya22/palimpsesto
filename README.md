@@ -27,8 +27,7 @@
 [Quickstart](https://antoniopaya22.github.io/palimpsesto/getting-started/quickstart/) ·
 [Command line](https://antoniopaya22.github.io/palimpsesto/cli/) ·
 [Python API](https://antoniopaya22.github.io/palimpsesto/reference/) ·
-[Changelog](https://github.com/antoniopaya22/palimpsesto/blob/main/CHANGELOG.md) ·
-[Paper](https://github.com/antoniopaya22/palimpsesto-paper)
+[Changelog](https://github.com/antoniopaya22/palimpsesto/blob/main/CHANGELOG.md)
 
 <br>
 
@@ -191,14 +190,11 @@ profiles are starting points rather than a fixed menu. See
 
 ## How well does it work
 
-Measured on one laptop, with the default settings unless noted. The corpora,
-the runs on them, every other figure and the way to reproduce them are in
-[palimpsesto-paper](https://github.com/antoniopaya22/palimpsesto-paper),
-with the preprint they were written for.
+Measured on one laptop, with the default settings unless noted.
 
 Most corpora we measured on were looked at while the scanner was written, and
 the bugs they showed were fixed. This sample was not. The scanner was frozen
-(commit `7e01a00`, tag `paper-frozen`), a new sample was drawn from the same
+(commit `7e01a00`), a new sample was drawn from the same
 kinds of source with every document we had already seen left out, and the
 scanner and the other open-source detectors we could run offline were run on
 it once, each with its defaults. Nothing was changed afterwards. Each cell is
@@ -281,9 +277,6 @@ The guides:
 - [Integration: Python, CLI, HTTP service, OJS](https://antoniopaya22.github.io/palimpsesto/integration/)
 - [Limitations](https://antoniopaya22.github.io/palimpsesto/limitations/)
 - [Command line](https://antoniopaya22.github.io/palimpsesto/cli/) and [Python API](https://antoniopaya22.github.io/palimpsesto/reference/) reference
-- [palimpsesto-paper](https://github.com/antoniopaya22/palimpsesto-paper): the
-  preprint, the benchmarks, and a survey in Spanish of the incidents, the
-  literature and the existing tools
 
 ## Acknowledgements
 

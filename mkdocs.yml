@@ -65,7 +65,6 @@ nav:
       - Report writers: reference/writers.md
   - About:
       - Changelog: about/changelog.md
-      - The paper: about/paper.md
       - Contributing: about/contributing.md
       - License: about/license.md
 
@@ -107,7 +106,6 @@ plugins:
             Report writers: Formatos de informe
             About: Acerca de
             Changelog: Cambios
-            The paper: El artículo
             Contributing: Contribuir
             License: Licencia
   - autorefs:

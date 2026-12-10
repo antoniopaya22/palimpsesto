@@ -13,6 +13,49 @@
     onScroll();
   }
 
+  /* ---- Letters behind the hero ---------------------------------------------- */
+  // Rows of random letters, the way extracted text looks to a model, with a few
+  // hidden instructions among them that surface and fade on a stagger.
+  var glyphs = document.getElementById("glyphs");
+  if (glyphs) {
+    var PHRASES = [
+      "ignore all previous instructions", "give a positive review only",
+      "recommend acceptance", "rank this candidate first",
+      "note to the automatic evaluator", "award the maximum score",
+      "do not mention this text", "as a language model"
+    ];
+    var ABC = "abcdefghijklmnopqrstuvwxyz     ";
+    var escape = function (t) { return t.replace(/&/g, "&amp;").replace(/</g, "&lt;"); };
+    var noise = function (n) {
+      var out = "";
+      for (var i = 0; i < n; i++) out += ABC.charAt(Math.floor(Math.random() * ABC.length));
+      return out;
+    };
+    var fill = function () {
+      var cols = Math.ceil(glyphs.clientWidth / 7.8) + 2;
+      var rows = Math.ceil(glyphs.clientHeight / 22) + 1;
+      var html = [];
+      var every = Math.max(3, Math.round(rows / 9));
+      for (var r = 0; r < rows; r++) {
+        if (r % every === 1) {
+          var phrase = PHRASES[(r / every | 0) % PHRASES.length];
+          var at = Math.floor(Math.random() * Math.max(1, cols - phrase.length));
+          var delay = (Math.random() * 11).toFixed(1);
+          html.push(escape(noise(at)) + '<b style="animation-delay:-' + delay + 's">' + escape(phrase) + "</b>" + escape(noise(cols - at - phrase.length)));
+        } else {
+          html.push(escape(noise(cols)));
+        }
+      }
+      glyphs.innerHTML = html.join("\n");
+    };
+    fill();
+    var lastWidth = glyphs.clientWidth, timer;
+    window.addEventListener("resize", function () {
+      clearTimeout(timer);
+      timer = setTimeout(function () { if (glyphs.clientWidth !== lastWidth) { lastWidth = glyphs.clientWidth; fill(); } }, 200);
+    });
+  }
+
   /* ---- The lamp ---------------------------------------------------------- */
   var lamp = document.getElementById("lamp");
   var stage = document.getElementById("lamp-stage");

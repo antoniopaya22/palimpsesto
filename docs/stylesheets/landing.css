@@ -87,15 +87,19 @@ body:has(.lp) .md-main { display: none; }
     radial-gradient(60rem 28rem at 50% 62%, rgba(109, 74, 255, .10), transparent 70%),
     var(--bg);
 }
-/* A faint grid behind the hero, fading out at the edges. */
-.hero::before {
-  content: ""; position: absolute; inset: 0; pointer-events: none;
-  background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
-  background-size: 48px 48px;
-  -webkit-mask-image: radial-gradient(ellipse 70% 55% at 50% 30%, #000 30%, transparent 75%);
-  mask-image: radial-gradient(ellipse 70% 55% at 50% 30%, #000 30%, transparent 75%);
-  opacity: .55;
+/* Behind the hero, a page of extracted text: faint letters, and now and then
+   a hidden instruction that surfaces in violet and fades again. */
+.hero__glyphs {
+  position: absolute; inset: 0; overflow: hidden; pointer-events: none; user-select: none;
+  font: 400 13px/22px var(--mono); white-space: pre; color: rgba(10, 10, 10, .06);
+  /* Clear behind the headline and the buttons, visible at the sides, gone by the demo. */
+  -webkit-mask-image: radial-gradient(ellipse 38% 48% at 50% 36%, transparent 58%, #000 100%), linear-gradient(#000 45%, transparent 72%);
+  -webkit-mask-composite: source-in;
+  mask-image: radial-gradient(ellipse 38% 48% at 50% 36%, transparent 58%, #000 100%), linear-gradient(#000 45%, transparent 72%);
+  mask-composite: intersect;
 }
+.hero__glyphs b { font-weight: 400; color: var(--uv); opacity: 0; animation: surface 11s ease-in-out infinite; }
+@keyframes surface { 0%, 100% { opacity: 0; } 35%, 55% { opacity: .5; } }
 .hero > .wrap { position: relative; }
 .hero__in { display: flex; flex-direction: column; align-items: center; text-align: center; }
 
@@ -115,7 +119,7 @@ body:has(.lp) .md-main { display: none; }
 .cmd__copy:hover { background: var(--line); color: var(--ink); }
 
 .hero__meta { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .4rem 1rem; margin-top: 1.75rem !important; font-size: .82rem; color: var(--mut); }
-.hero__meta b { display: inline-flex; align-items: center; gap: .3rem; font-weight: 500; color: var(--ink-2); }
+.hero__meta b { display: inline-flex; align-items: center; gap: .4rem; font-weight: 500; color: var(--ink-2); }
 .hero__meta i { width: 1px; height: 1rem; background: var(--line-2); }
 
 /* ---- The scanner demo ---------------------------------------------------------- */
@@ -305,6 +309,49 @@ body:has(.lp) .md-main { display: none; }
 .ft a:not(.brand):hover { color: var(--ink); }
 .ft__base { display: flex; justify-content: space-between; margin-top: 3rem; padding-top: 1.5rem; border-top: 1px solid var(--line); font-size: .8rem; color: var(--mut); }
 
+/* ---- Theme switch (Material's palette toggle) ------------------------------ */
+
+.nv .md-header__option { display: flex; }
+.nv .md-header__button.md-icon { margin: 0; padding: .35rem; color: var(--ink-2); cursor: pointer; }
+.nv .md-header__button.md-icon:hover { color: var(--ink); }
+.nv .md-icon svg { width: 18px; height: 18px; fill: currentColor; }
+.brand .on-dark { display: none; }
+
+/* ---- Dark theme ----------------------------------------------------------------- */
+
+[data-md-color-scheme="slate"] .lp, [data-md-color-scheme="slate"] .nv, [data-md-color-scheme="slate"] .ft {
+  --bg: #09090b;
+  --card: #111113;
+  --ink: #fafafa;
+  --ink-2: #d4d4d8;
+  --mut: #a1a1aa;
+  --line: #27272a;
+  --line-2: #3f3f46;
+  --soft: #1c1c1f;
+  --uv: #9b85ff;
+}
+body:has(.lp)[data-md-color-scheme="slate"] { background: #09090b; }
+[data-md-color-scheme="slate"] .brand .on-light { display: none; }
+[data-md-color-scheme="slate"] .brand .on-dark { display: inline; }
+[data-md-color-scheme="slate"] .nv { background: rgba(9, 9, 11, .8); }
+[data-md-color-scheme="slate"] .btn--dark { background: #fafafa; color: #0a0a0a !important; }
+[data-md-color-scheme="slate"] .btn--dark:hover { background: #e4e4e7; }
+[data-md-color-scheme="slate"] .hero { background: radial-gradient(60rem 28rem at 50% 62%, rgba(124, 92, 255, .16), transparent 70%), var(--bg); }
+[data-md-color-scheme="slate"] .hero__glyphs { color: rgba(255, 255, 255, .06); }
+[data-md-color-scheme="slate"] .demo__bar,
+[data-md-color-scheme="slate"] .rd__tabs,
+[data-md-color-scheme="slate"] .code__tabs,
+[data-md-color-scheme="slate"] .table thead th { background: #0d0d0f; }
+[data-md-color-scheme="slate"] .demo { box-shadow: 0 30px 60px -30px rgba(124, 92, 255, .35); }
+[data-md-color-scheme="slate"] .demo__dots i { background: #3f3f46; }
+[data-md-color-scheme="slate"] .sec--alt, [data-md-color-scheme="slate"] .ft { background: #0c0c0e; }
+[data-md-color-scheme="slate"] .c-s { color: #4ade80; }
+[data-md-color-scheme="slate"] .c-c { color: #71717a; }
+/* The sample pages stay paper-white. */
+[data-md-color-scheme="slate"] .lamp__stage, [data-md-color-scheme="slate"] .rd__page { --card: #ffffff; --line: #e5e5e5; --mut: #737373; }
+[data-md-color-scheme="slate"] .rd__page { background: #fff; border-color: #fff; }
+[data-md-color-scheme="slate"] .rd[data-view="diff"] .rd__page { background: #000; border-color: var(--line); }
+
 /* ---- Smaller screens ------------------------------------------------------------- */
 
 @media (max-width: 960px) {
@@ -342,4 +389,5 @@ body:has(.lp) .md-main { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .lp *, .lp *::before, .lp *::after { transition: none !important; }
+  .hero__glyphs b { animation: none; opacity: .35; }
 }

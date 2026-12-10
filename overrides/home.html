@@ -17,16 +17,26 @@
   "arrow": '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
   "file": '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"/><path d="M14 2v5h5"/>'
 } %}
+{#- Format marks: HTML5 and Markdown are their logos (Simple Icons, CC0); PDF,
+    Word and LaTeX are drawn as tiles in their usual colours. -#}
+{% set FORMATS = [
+  ["PDF", '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect width="16" height="16" rx="3" fill="#E5252A"/><text x="8" y="10.6" text-anchor="middle" font-family="Geist, Arial, sans-serif" font-size="5.6" font-weight="700" fill="#fff">PDF</text></svg>'],
+  ["Word", '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect width="16" height="16" rx="3" fill="#2B579A"/><text x="8" y="11.8" text-anchor="middle" font-family="Geist, Arial, sans-serif" font-size="9.5" font-weight="700" fill="#fff">W</text></svg>'],
+  ["HTML", '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="#E34F26" d="M1.5 0h21l-1.91 21.563L11.977 24l-8.564-2.438L1.5 0zm7.031 9.75l-.232-2.718 10.059.003.23-2.622L5.412 4.41l.698 8.01h9.126l-.326 3.426-2.91.804-2.955-.81-.188-2.11H6.248l.33 4.171L12 19.351l5.379-1.443.744-8.157H8.531z"/></svg>'],
+  ["LaTeX", '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect width="16" height="16" rx="3" fill="#008080"/><text x="8" y="11" text-anchor="middle" font-family="Georgia, \'Times New Roman\', serif" font-size="6.6" font-weight="700" fill="#fff">TeX</text></svg>'],
+  ["Markdown", '<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="currentColor" d="M22.27 19.385H1.73A1.73 1.73 0 010 17.655V6.345a1.73 1.73 0 011.73-1.73h20.54A1.73 1.73 0 0124 6.345v11.308a1.73 1.73 0 01-1.73 1.731zM5.769 15.923v-4.5l2.308 2.885 2.307-2.885v4.5h2.308V8.078h-2.308l-2.307 2.885-2.308-2.885H3.46v7.847zM21.232 12h-2.309V8.077h-2.307V12h-2.308l3.461 4.039z"/></svg>']
+] %}
 {% macro icon(name, size=16) -%}
 <svg class="ic" width="{{ size }}" height="{{ size }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{{ ICONS[name] }}</svg>
 {%- endmacro %}
 
 {% block header %}
 {% from "partials/landing_i18n.html" import STRINGS %}{% set es = config.theme.language == "es" %}{% set t = STRINGS["es" if es else "en"] %}{% set B = "es/" if es else "" %}
-<header class="nv" id="lp-nav">
+<header class="nv" id="lp-nav" data-md-component="header">
   <div class="wrap nv__in">
     <a class="brand" href="{{ (B or '.') | url }}">
-      <img src="{{ 'assets/logo.svg' | url }}" alt="" width="22" height="22">
+      <img class="on-light" src="{{ 'assets/logo.svg' | url }}" alt="" width="22" height="22">
+      <img class="on-dark" src="{{ 'assets/logo-light.svg' | url }}" alt="" width="22" height="22">
       <span>palimpsesto</span>
     </a>
     <nav class="nv__links" aria-label="Main">
@@ -36,6 +46,8 @@
       <a href="#faq">{{ t.nav_faq }}</a>
     </nav>
     <div class="nv__end">
+      {% include "partials/palette.html" %}
+      {% include "partials/javascripts/palette.html" %}
       <a class="nv__gh hide-sm" href="https://github.com/antoniopaya22/palimpsesto">
         <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38v-1.33c-2.23.48-2.7-1.07-2.7-1.07-.36-.92-.89-1.17-.89-1.17-.73-.5.06-.49.06-.49.8.06 1.23.83 1.23.83.72 1.22 1.87.87 2.33.67.07-.52.28-.87.5-1.07-1.78-.2-3.65-.89-3.65-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.07-1.87 3.75-3.66 3.95.29.25.54.73.54 1.48v2.2c0 .21.15.46.55.38A8 8 0 0 0 8 0Z"/></svg>
         GitHub
@@ -56,6 +68,7 @@
 
   <!-- Hero -->
   <section class="hero">
+    <div class="hero__glyphs" id="glyphs" aria-hidden="true"></div>
     <div class="wrap hero__in">
       <a class="pill" href="{{ (B ~ 'about/changelog/') | url }}"><span class="pill__tag">0.1.0</span>{{ t.badge }} {{ icon("arrow", 13) }}</a>
       <h1 class="hero__title">{{ t.hero_a }}<br><span>{{ t.hero_b }}</span></h1>
@@ -70,7 +83,7 @@
       </div>
       <p class="hero__meta">
         <span>{{ t.reads }}</span>
-        {% for f in ["PDF", "Word", "HTML", "LaTeX", "Markdown"] %}<b>{{ icon("file", 13) }}{{ f }}</b>{% endfor %}
+        {% for name, mark in FORMATS %}<b class="fmt">{{ mark | safe }}{{ name }}</b>{% endfor %}
         <i></i><b>{{ icon("globe", 13) }}{{ t.langs8 }}</b><b>{{ icon("lock", 13) }}{{ t.offline }}</b>
       </p>
     </div>
@@ -227,7 +240,6 @@ report = scanner.scan(<span class="c-s">"submission.pdf"</span>)
       </div>
       <div class="row">
         <a class="btn btn--ghost btn--sm" href="{{ (B ~ 'limitations/') | url }}">{{ t.e_btn_limits }}</a>
-        <a class="btn btn--ghost btn--sm" href="{{ (B ~ 'about/paper/') | url }}">{{ t.e_btn_paper }}</a>
       </div>
     </div>
   </section>
@@ -237,7 +249,7 @@ report = scanner.scan(<span class="c-s">"submission.pdf"</span>)
     <div class="wrap faq">
       <h2>{{ t.q_title }}</h2>
       <div class="faq__list">
-        {% for q, ans in t.faq %}<details{% if loop.first %} open{% endif %}><summary>{{ q }}</summary><p>{{ ans | replace("{limits}", (B ~ "limitations/") | url) | replace("{paper}", (B ~ "about/paper/") | url) }}</p></details>{% endfor %}
+        {% for q, ans in t.faq %}<details{% if loop.first %} open{% endif %}><summary>{{ q }}</summary><p>{{ ans | replace("{limits}", (B ~ "limitations/") | url) }}</p></details>{% endfor %}
       </div>
     </div>
   </section>
@@ -261,7 +273,7 @@ report = scanner.scan(<span class="c-s">"submission.pdf"</span>)
 <footer class="ft">
   <div class="wrap ft__grid">
     <div>
-      <a class="brand" href="{{ (B or '.') | url }}"><img src="{{ 'assets/logo.svg' | url }}" alt="" width="20" height="20"><span>palimpsesto</span></a>
+      <a class="brand" href="{{ (B or '.') | url }}"><img class="on-light" src="{{ 'assets/logo.svg' | url }}" alt="" width="20" height="20"><img class="on-dark" src="{{ 'assets/logo-light.svg' | url }}" alt="" width="20" height="20"><span>palimpsesto</span></a>
       <p>{{ t.foot_desc }}</p>
     </div>
     {% for title, links in t.foot_cols %}<div><h4>{{ title }}</h4>

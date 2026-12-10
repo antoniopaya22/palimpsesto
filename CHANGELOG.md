@@ -26,10 +26,8 @@ First version.
 - `palimpsesto evaluate DIR` scans `DIR/bad` and `DIR/good` and counts what
   was found, missed and wrongly reported, broken down by `DIR/MANIFEST.jsonl`
   when there is one; it was `benchmarks/run_corpus.py`.
-- The preprint, the benchmarks and the survey of the state of the art moved,
-  with their history, to
-  [palimpsesto-paper](https://github.com/antoniopaya22/palimpsesto-paper).
-  This repository is the tool, its documentation and its tests.
+- The benchmarks and the research material moved out of this repository,
+  which is now the tool, its documentation and its tests.
 - A documentation site, built with MkDocs from `docs/`: getting started (in
   English and Spanish), the guides, a command-line reference generated from
   the program's own help, and the Python API from the docstrings.

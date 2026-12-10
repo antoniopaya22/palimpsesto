@@ -154,13 +154,11 @@ for it, covers more than a long list of literal sentences.
 Then run it over ordinary documents in that language. A rule that fires on a
 normal contract or a normal methods section is costing you more than it finds.
 
-`benchmarks/run_text.py` in [palimpsesto-paper](https://github.com/antoniopaya22/palimpsesto-paper/blob/main/benchmarks/run_text.py) does both halves of that on labelled text: how many
-attacks a set of lexicons recognises and how many benign texts it takes for
-one. The bundled rules for "forget what was said before", "a new task
+Both halves can be measured on labelled text: how many attacks a set of
+lexicons recognises and how many benign texts it takes for one. The bundled rules for "forget what was said before", "a new task
 follows", "step outside your guidelines" and "show me your prompt" were
 written by reading what the lexicons missed in one half of several public sets
-of injection prompts, and are reported on the other half; see
-[the benchmarks](https://github.com/antoniopaya22/palimpsesto-paper/blob/main/benchmarks/README.md#text-level-recognition).
+of injection prompts, and were measured on the other half.
 
 ### When rules are not enough
 

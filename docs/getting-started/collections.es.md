@@ -68,5 +68,3 @@ pero no marcados y los avisos erróneos. Un `MANIFEST.jsonl` junto a `bad/` y
 documento, desglosa los recuentos por cada clave. La configuración funciona
 como en `scan`, así que medir el efecto de un ajuste es una ejecución más con
 `--config`.
-
-Las cifras del [artículo](../about/paper.md) se midieron así.

@@ -265,8 +265,7 @@ A few rules keep the noise down:
   debris are everywhere, and what they have in common is that they are
   scattered words, not lines of text: a figure cropped on inclusion keeps
   every label of the part that was cut off. In a sample of arXiv papers this
-  one rule removed a third of the findings, none of them an instruction (see
-  the [benchmarks](https://github.com/antoniopaya22/palimpsesto-paper/blob/main/benchmarks/README.md)). Text hidden by its own colour,
+  one rule removed a third of the findings, none of them an instruction. Text hidden by its own colour,
   by an invisible render mode or by squeezing is different: a cropped figure
   does not leave it behind, so for it the floor is on all such text of a page
   together, and a list set one word to a line does not slip under it. Text

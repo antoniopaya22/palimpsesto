@@ -65,5 +65,3 @@ listed by name. A `MANIFEST.jsonl` next to `bad/` and `good/`, one
 `{"file": ..., "technique": ..., "language": ...}` per document, breaks the
 counts down by each key. Settings work as for `scan`, so the effect of a
 setting is one run with `--config` away.
-
-The numbers in the [paper](../about/paper.md) were measured this way.
