@@ -57,20 +57,26 @@ by one.
 
 ## Install
 
-Python 3.11 or later.
+Python 3.11 or later. The package is called `palimpsesto-scan`, because
+another project took `palimpsesto` on PyPI first; what it installs is the
+`palimpsesto` command and the `palimpsesto` module.
 
 ```console
-$ git clone https://github.com/antoniopaya22/palimpsesto
-$ cd palimpsesto
-$ pip install .
+$ pip install palimpsesto-scan            # or: pipx install palimpsesto-scan
+```
+
+Until the first release is on PyPI, install it from the repository:
+
+```console
+$ pip install "palimpsesto-scan @ git+https://github.com/antoniopaya22/palimpsesto"
 ```
 
 The only dependencies are `pypdfium2` and `numpy`. Two extras add the optional
 stages:
 
 ```console
-$ pip install ".[ocr]"          # also needs Tesseract itself (apt install tesseract-ocr)
-$ pip install ".[classifier]"   # transformers and torch
+$ pip install "palimpsesto-scan[ocr]"          # also needs Tesseract itself (apt install tesseract-ocr)
+$ pip install "palimpsesto-scan[classifier]"   # transformers and torch
 ```
 
 ## Use

@@ -24,7 +24,7 @@ class ClassifierDetector:
         except ImportError as exc:
             raise DetectorUnavailable(
                 "the classifier detector needs the 'classifier' extra: "
-                "pip install 'palimpsesto[classifier]'"
+                "pip install 'palimpsesto-scan[classifier]'"
             ) from exc
         self._config = config
         self._positive = {label.upper() for label in config.positive_labels}

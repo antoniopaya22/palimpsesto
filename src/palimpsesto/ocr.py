@@ -225,7 +225,7 @@ class PageReader:
             import pytesseract
         except ImportError as exc:
             raise DetectorUnavailable(
-                "OCR needs the 'ocr' extra: pip install 'palimpsesto[ocr]'"
+                "OCR needs the 'ocr' extra: pip install 'palimpsesto-scan[ocr]'"
             ) from exc
         if shutil.which("tesseract") is None:
             raise DetectorUnavailable("OCR is enabled but the tesseract binary is not installed")

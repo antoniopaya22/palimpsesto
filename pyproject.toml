@@ -3,7 +3,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "palimpsesto"
+name = "palimpsesto-scan"
 version = "0.1.0"
 description = "Prompt injection detector for documents: scientific manuscripts, tenders, CVs and anything else an LLM is asked to read."
 readme = "README.md"

@@ -30,6 +30,9 @@ First version.
   with their history, to
   [palimpsesto-paper](https://github.com/antoniopaya22/palimpsesto-paper).
   This repository is the tool, its documentation and its tests.
+- The package is named `palimpsesto-scan` (`pip install palimpsesto-scan`),
+  since `palimpsesto` is taken on PyPI. The command and the module are
+  still `palimpsesto`.
 - OCR: Tesseract is called as a library in the process when it is of the
   same version as the command (`ocr.library`), and with `scope = "all"`
   pages are read side by side (`ocr.workers`, up to four by default), which

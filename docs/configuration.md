@@ -30,7 +30,7 @@ does you can also write out in the file.
 | Lexicons | yes | yes | yes |
 | OCR | no | no | yes |
 | Classifier | no | no | yes |
-| Extra dependencies | none | none | `palimpsesto[ocr,classifier]` and Tesseract |
+| Extra dependencies | none | none | `palimpsesto-scan[ocr,classifier]` and Tesseract |
 | Finds text hidden by clipping, covering, layers | no | yes | yes |
 | Finds text whose glyphs lie about what they are | no | no | yes |
 
