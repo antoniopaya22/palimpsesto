@@ -8,18 +8,7 @@ dist/
 build/
 *.egg-info/
 
-# local scan output and corpora that must not be committed
+# local scan output and documents that must not be committed
 /out/
 /corpus/
 palimpsesto.toml
-
-# build output of the preprint
-/paper/*.aux
-/paper/*.bbl
-/paper/*.blg
-/paper/*.fdb_latexmk
-/paper/*.fls
-/paper/*.log
-/paper/*.out
-/paper/*.spl
-/paper/*.pdf

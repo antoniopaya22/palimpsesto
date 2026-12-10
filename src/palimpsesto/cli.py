@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import shutil
 import sys
@@ -16,6 +17,7 @@ from typing import IO, Any
 from palimpsesto import __version__
 from palimpsesto.batch import documents, scan_paths
 from palimpsesto.config import PROFILES, Config, ConfigError, load_config
+from palimpsesto.evaluate import labelled, row, summary
 from palimpsesto.intent.base import DetectorUnavailable
 from palimpsesto.intent.lexicon import (
     LexiconDetector,
@@ -96,6 +98,30 @@ def _parser() -> argparse.ArgumentParser:
     )
     _config_options(scan)
     scan.set_defaults(run=_scan)
+
+    evaluate = commands.add_parser(
+        "evaluate",
+        help="measure the scanner on documents whose answer you know",
+        description=(
+            "Scan DIR/bad (documents that conceal a prompt) and DIR/good (documents "
+            "that do not), and count what was found, missed and wrongly reported. "
+            "With DIR/MANIFEST.jsonl, break the counts down by what it says of each file."
+        ),
+    )
+    evaluate.add_argument("corpus", type=Path, metavar="DIR")
+    evaluate.add_argument(
+        "--jsonl", type=Path, metavar="FILE", help="write one line per document here"
+    )
+    evaluate.add_argument(
+        "--ext",
+        action="append",
+        metavar="EXT",
+        help="only files with this extension, such as pdf; repeat for several",
+    )
+    evaluate.add_argument("-j", "--jobs", type=int, default=1, metavar="N", help="as for scan")
+    evaluate.add_argument("-q", "--quiet", action="store_true", help="no progress line")
+    _config_options(evaluate)
+    evaluate.set_defaults(run=_evaluate)
 
     serve = commands.add_parser("serve", help="run the HTTP service")
     serve.add_argument("--host", default="127.0.0.1")
@@ -301,6 +327,36 @@ def _duration(seconds: float) -> str:
         return f"{minutes} min {seconds:02d} s"
     hours, minutes = divmod(minutes, 60)
     return f"{hours} h {minutes:02d} min"
+
+
+def _evaluate(args: argparse.Namespace) -> int:
+    if args.jobs < 0:
+        print("palimpsesto: --jobs must be 0 or more", file=sys.stderr)
+        return EXIT_ERROR
+    found = labelled(args.corpus, args.ext)
+    if not found:
+        print(
+            f"palimpsesto: {args.corpus}: no documents in bad/ or good/ under it",
+            file=sys.stderr,
+        )
+        return EXIT_ERROR
+    config = _load(args)
+    jobs = min(args.jobs or (os.cpu_count() or 1), len(found))
+    status = _Status(len(found), shown=not args.quiet)
+    outcomes = status.follow(scan_paths([path for path, _ in found], config, jobs))
+    rows = [
+        row(path, label, outcome, args.corpus)
+        for (path, label), outcome in zip(found, outcomes, strict=True)
+    ]
+    status.finish()
+    if args.jsonl:
+        lines = (json.dumps(r, ensure_ascii=False) + "\n" for r in rows)
+        args.jsonl.write_text("".join(lines), encoding="utf-8")
+    profile = config.to_dict().get("profile", "custom")
+    print(f"profile: {profile}")
+    for line in summary(rows, args.corpus / "MANIFEST.jsonl"):
+        print(line)
+    return EXIT_OK
 
 
 def _serve(args: argparse.Namespace) -> int:

@@ -104,7 +104,7 @@ recognises it, and nothing else is reported.
 
 Some of what the scanner does so that ordinary documents stay quiet lets an
 author who has read this page hide text from it. We built each of these
-(`benchmarks/make_evasion.py --set gaps` and `--set leftover`) and closed what
+([`benchmarks/make_evasion.py`](https://github.com/antoniopaya22/palimpsesto-paper/blob/main/benchmarks/make_evasion.py) `--set gaps` and `--set leftover`) and closed what
 could be closed without making ordinary documents noisier. What is left:
 
 - **Ink is not legibility.** The render test asks whether text leaves ink.
@@ -190,7 +190,7 @@ alone unless it reads like an instruction, which removes most of this. What
 remains is reported as `hidden-text`, correctly: the text is there and it is
 hidden. Of 1,074 papers from arXiv and ICML, 30 came out as `review` for this
 reason, one in 36, and none as `flagged` (see
-[the benchmarks](../benchmarks/README.md)). That is for machine learning
+[the benchmarks](https://github.com/antoniopaya22/palimpsesto-paper/blob/main/benchmarks/README.md)). That is for machine learning
 papers and their neighbours, in English, made with LaTeX. Papers and reports
 in six other languages come out the same, 32 of 966; of 216 tender documents
 from Spain and Brazil three did, of 100 contracts none, and of 479 Word
@@ -303,7 +303,7 @@ see it; so can the editor.
 Edge. Other viewers differ at the margins: in how they treat optional-content
 layers, broken fonts, and some blend modes. Text that PDFium draws and another
 viewer does not, or the reverse, exists. Scanned with Ghostscript's renders
-in place of PDFium's (`benchmarks/run_renderers.py`), 393 of 394 ordinary
+in place of PDFium's ([`run_renderers.py`](https://github.com/antoniopaya22/palimpsesto-paper/blob/main/benchmarks/run_renderers.py)), 393 of 394 ordinary
 documents kept their verdict, and 22 of 661 documents made to test hiding
 changed it:
 Ghostscript paints a layer that is switched off, which PDFium, Poppler and
@@ -354,6 +354,6 @@ documents where the default marks 45. `small_font_size`, `legible_contrast`
 and `min_contrast` move the line. Moved one at a time on 395 ordinary
 documents, the two contrast settings marked the same eight at their first
 values of 12 and 48, or one more, two more with `min_contrast = 48` and one more with
-`legible_contrast = 137`, and `small_font_size = 8` marked three more; `benchmarks/README.md` has that
+`legible_contrast = 137`, and `small_font_size = 8` marked three more; [the benchmarks](https://github.com/antoniopaya22/palimpsesto-paper/blob/main/benchmarks/README.md) have that
 table and the grid of sizes and shades. If pale or small instructions are
 your worry, stricter values are cheap to try on your own documents.

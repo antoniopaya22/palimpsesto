@@ -23,7 +23,13 @@ First version.
   The exit status is 1 when anything is flagged, even if other documents
   could not be scanned; 2 is now only for when nothing is flagged. For
   Python, `palimpsesto.batch` has `documents()` and `scan_paths()`.
-  `benchmarks/run_corpus.py` takes `--jobs`.
+- `palimpsesto evaluate DIR` scans `DIR/bad` and `DIR/good` and counts what
+  was found, missed and wrongly reported, broken down by `DIR/MANIFEST.jsonl`
+  when there is one; it was `benchmarks/run_corpus.py`.
+- The preprint, the benchmarks and the survey of the state of the art moved,
+  with their history, to
+  [palimpsesto-paper](https://github.com/antoniopaya22/palimpsesto-paper).
+  This repository is the tool, its documentation and its tests.
 - OCR: Tesseract is called as a library in the process when it is of the
   same version as the command (`ocr.library`), and with `scope = "all"`
   pages are read side by side (`ocr.workers`, up to four by default), which

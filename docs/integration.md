@@ -107,6 +107,30 @@ Exit status:
 So `palimpsesto scan --fail-on medium "$FILE" || reject` is a usable upload
 hook as it stands.
 
+### Measuring it on documents you know
+
+`palimpsesto evaluate DIR` scans `DIR/bad`, documents that conceal a prompt,
+and `DIR/good`, documents that do not, and counts what came out:
+
+```console
+$ palimpsesto evaluate --jobs 0 --jsonl results.jsonl my-corpus/
+profile: standard
+documents: 25   could not be scanned: 2
+bad:  5/5 detected (something concealed reported), 5/5 flagged as instruction
+good: 2/20 false alarms (something concealed reported), 0/20 flagged as instruction
+time: median 2.49 s per document, 621 pages
+```
+
+A document counts as detected when anything concealed is reported in it,
+whatever its kind; an instruction in plain sight does not count, on either
+side, or every paper about prompt injection would. The documents missed,
+detected but not flagged, and wrongly reported are then listed by name, and
+`--jsonl` writes one line per document with its verdict, kinds of finding and
+techniques. A `DIR/MANIFEST.jsonl` with one object per document, such as
+`{"file": "a.pdf", "technique": "white", "language": "de"}`, breaks the counts
+down by each key. It takes the same settings as `scan`, so the effect of a
+setting is one run with `--config` away.
+
 ### In a repository
 
 SARIF output is understood by GitHub code scanning and most CI systems, which

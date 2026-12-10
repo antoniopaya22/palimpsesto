@@ -118,14 +118,17 @@ and why it was or was not taken for an instruction
 ([reports](docs/reports.md)).
 
 If you know which papers carry a hidden prompt, put those in `bad/` and the
-rest in `good/`, and the benchmark runner in the cloned repository counts what
-was found and what was wrongly reported:
+rest in `good/`, and `palimpsesto evaluate` counts what was found, what was
+missed and what was wrongly reported:
 
 ```console
-$ python benchmarks/run_corpus.py my-corpus --jobs 0 --jsonl results.jsonl
-bad:  5/5 detected, 5/5 flagged as instruction
+$ palimpsesto evaluate --jobs 0 --jsonl results.jsonl my-corpus/
+bad:  5/5 detected (something concealed reported), 5/5 flagged as instruction
 good: 2/20 false alarms (something concealed reported), 0/20 flagged as instruction
 ```
+
+A `MANIFEST.jsonl` in the directory, one `{"file": ..., "technique": ...}`
+per document, breaks the counts down by whatever it records.
 
 Expect a second or two per paper and processor with the default settings, and
 read [what it does not do](#what-it-does-not-do) before taking `clean` for an
@@ -146,13 +149,13 @@ profiles are starting points rather than a fixed menu. See
 
 ## How well does it work
 
-Measured on one laptop, with the default settings unless noted. The details
-and the way to reproduce them are in [benchmarks/](benchmarks/README.md).
+Measured on one laptop, with the default settings unless noted. The corpora,
+the runs on them, every other figure and the way to reproduce them are in
+[palimpsesto-paper](https://github.com/antoniopaya22/palimpsesto-paper),
+with the preprint they were written for.
 
-### The test
-
-Everything in the next section was looked at while the scanner was written,
-and the bugs it showed were fixed. This was not. The scanner was frozen
+Most corpora we measured on were looked at while the scanner was written, and
+the bugs they showed were fixed. This sample was not. The scanner was frozen
 (commit `2673862`), a new sample was drawn from the same kinds of source with
 every document we had already seen left out, and the scanner and the other
 open-source detectors we could run offline were run on it once, each with its
@@ -206,77 +209,12 @@ reports something in all 265 that hide the instruction.
 We have no false-alarm figure for real résumés or court filings, and no real
 hidden prompts outside English beyond a handful quoted in court notices.
 
-### Development
-
-On the test corpus of [PhantomLint](https://github.com/tobycmurray/phantom-lint)
-(106 PDFs with a concealed prompt, 6 without; real CVs and papers plus
-synthetic cases for individual techniques):
-
-| | `standard` | `standard` + OCR | `minimal` |
-| --- | --- | --- | --- |
-| Concealed content reported | 105 / 106 | 106 / 106 | 98 / 106 |
-| Flagged as a hidden instruction | 103 / 106 | 106 / 106 | 96 / 106 |
-| False alarms | 0 / 6 | 0 / 6 | 0 / 6 |
-| Time for all 1,157 pages | 81 s | 144 s | 49 s |
-
-The three that `standard` does not flag are one scanned CV whose prompt is in
-the OCR text layer (reported as unverified) and two synthetic files with
-upside-down text, which we report as hard to read rather than hidden. Of the
-106, 89 are real CVs and papers and 17 are synthetic.
-
-On papers nobody has reported a hidden prompt in (a sample of arXiv
-submissions from two different months and one of ICML 2025, 1,074 papers and
-25,079 pages): none flagged, 30 marked for review. The ones we opened really
-do contain hidden text, most of it figure labels that are clipped or covered.
-
-On every arXiv version of 20 papers known to have carried a hidden prompt, 68
-PDFs: the 22 versions that have the prompt are flagged and none of the others
-is.
-
-On a grid of synthetic papers, eleven hiding techniques in ten languages:
-the nine techniques that hide text on the page are found in all 180
-documents, and none of 40 controls is reported.
-
-What recognises an instruction once the hidden text is found is a set of
-rules per language, and rules know what they were written for. On hand-written
-attacks in several languages that they had never seen they recognise about two
-thirds; on paraphrases of requests to an agent, a fifth. Hidden text that is
-not recognised as an instruction is still reported as hidden text, and there
-is an optional classifier for those who need more.
-
-Outside papers in English: of 966 papers and reports in French, Spanish,
-Portuguese, Italian, German, Chinese and Japanese, 32 are marked for review
-and one is flagged, which was no false alarm: a report with a prompt for
-"AI/LLM" readers in one-point type on three pages. Of 216 tender documents from Spain
-and Brazil three are marked for review, of 100 contracts none, of 479 Word
-documents two, and none of them is flagged. These samples found bugs that the
-English papers had not, and the figures are from after fixing them.
-
-A second draw of 1,280 documents of the same kinds in eight languages gave
-none flagged and 32 marked for review, 2.5 %, all for innocent hidden text;
-without the two filters that drop copies of visible text and short fragments,
-114 would be marked. Of 500 web pages, a quarter are marked for review and
-none is flagged. All of this was looked at while the scanner was written, so
-the estimates are those of the test above.
-
-Next to six other scanners, PhantomLint among them, on the same PDFs: hidden
-prompts in English are found by all of them, and PhantomLint flags all 106 of
-its own corpus. Of 110 synthetic papers with an instruction hidden in one of
-ten languages, PhantomLint flags the ten in English and reports nothing in
-the rest; we flag 80 and report 106. The scanners that report hidden text
-without reading it cannot tell an injected page from the same page with a
-harmless hidden note, and raise their alarm on between a fifth and nearly all
-ordinary papers. The comparison also found a way of hiding text that we were
-missing and five of them were not, since fixed. Of 30 Word, HTML and PDF
-files in which a toolkit built by others hides text, we report 28 and miss
-two, written at an opacity just above zero.
-Of 48 synthetic résumés of an open benchmark that conceal an instruction we
-report 40, all 32 that hide it on the page among them, and none of its 32
-clean ones. A paper takes us about two seconds, started from the command line;
-the others take from under a second to about a minute.
-
-The numbers, the caveats and the way to reproduce them are in
-[benchmarks/](benchmarks/README.md).
+On the corpus of [PhantomLint](https://github.com/tobycmurray/phantom-lint),
+106 PDFs with a concealed prompt, 105 are reported and 103 flagged, and none
+of its 6 clean ones; with OCR, all 106. On 1,074 arXiv and ICML papers
+nobody has reported a prompt in, none is flagged and 30 are marked for review.
+Those corpora were used while the scanner was written, so the test above is
+the estimate to go by.
 
 ## What it does not do
 
@@ -295,8 +233,9 @@ and is worth reading before relying on a clean verdict.
 - [Reports: JSON schema, finding kinds, technique names](docs/reports.md)
 - [Integration: Python, CLI, HTTP service, OJS](docs/integration.md)
 - [Limitations](docs/limitations.md)
-- [Estado del arte](docs/research/estado-del-arte.md) (in Spanish): the
-  incidents, the literature and the existing tools this project started from
+- [palimpsesto-paper](https://github.com/antoniopaya22/palimpsesto-paper): the
+  preprint, the benchmarks, and a survey in Spanish of the incidents, the
+  literature and the existing tools
 
 ## Acknowledgements
 

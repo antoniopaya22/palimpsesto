@@ -243,3 +243,29 @@ def test_cli_walks_directories_and_streams_jsonl(tmp_path, capsys) -> None:
     listed.write_text(f"# a comment\n\n{tmp_path / 'in' / 'deeper'}\n")
     assert main(["scan", "-q", "--ext", "pdf", "-T", str(listed)]) == EXIT_OK
     assert main(["scan", str(tmp_path / "in" / ".cache"), "--ext", "txt"]) == EXIT_ERROR
+
+
+def test_cli_evaluates_a_labelled_collection(tmp_path, capsys) -> None:
+    corpus = tmp_path / "corpus"
+    (corpus / "bad").mkdir(parents=True)
+    (corpus / "good").mkdir()
+    (corpus / "bad" / "hidden.pdf").write_bytes(HIDDEN)
+    (corpus / "good" / "clean.pdf").write_bytes(CLEAN)
+    (corpus / "good" / "broken.pdf").write_text("not a pdf")
+    (corpus / "MANIFEST.jsonl").write_text(
+        '{"file": "hidden.pdf", "technique": "white"}\n{"file": "clean.pdf", "technique": "none"}\n'
+    )
+    results = tmp_path / "results.jsonl"
+
+    assert main(["evaluate", "-q", "--jsonl", str(results), str(corpus)]) == EXIT_OK
+    out = capsys.readouterr().out
+    assert "bad:  1/1 detected" in out and "1/1 flagged" in out
+    assert "good: 0/1 false alarms" in out
+    assert "could not be scanned: 1" in out and "good/broken.pdf" in out
+    rows = [json.loads(line) for line in results.read_text().splitlines()]
+    assert [(r["label"], r["file"]) for r in rows] == [
+        ("bad", "hidden.pdf"),
+        ("good", "broken.pdf"),
+        ("good", "clean.pdf"),
+    ]
+    assert main(["evaluate", str(tmp_path / "nothing")]) == EXIT_ERROR
