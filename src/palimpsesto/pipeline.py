@@ -270,36 +270,24 @@ class Scanner:
                         (segment, text)
                     )
 
-            for pieces in piles.values():
-                first = pieces[0][0]
-                bbox = None
-                for piece, _ in pieces:
-                    bbox = _union(bbox, piece.location.bbox)
-                pile = Segment(
-                    "\n".join(piece.text for piece, _ in pieces),
-                    dataclasses.replace(first.location, bbox=bbox),
-                    first.concealments,
-                )
-                text = " ".join(part for _, part in pieces)
-                if letters_in_words(text) < self.config.report.min_hidden_letters:
-                    continue
-                if not any(c.technique in _OWN_DOING for c in first.concealments) and not (
-                    reads_as_prose(text)
-                ):
-                    # Minute or misplaced type comes out of figures in pieces:
-                    # gathered, the pieces count only if they make sentences.
-                    continue
-                assessment = self._assess(text, True, failed, warnings)
-                if visible is None:
-                    visible = _VisibleText(segments)
-                repeated = self.config.report.drop_repeated and visible.repeats(text)
-                # The lines of a pile are not lines of the page: all of it counts.
-                finding = self._report(
-                    pile, text, Visibility.HIDDEN, assessment, repeated, False, False,
-                    failed, warnings,
-                )  # fmt: skip
+            # Each kind of hiding on a page first on its own; then what is
+            # left of a page, all kinds together, for a request whose pieces
+            # were hidden in different ways.
+            left: dict[tuple[object, ...], list[list[tuple[Segment, str]]]] = {}
+            seen = visible if visible is not None or not piles else _VisibleText(segments)
+            for key, pieces in piles.items():
+                assert seen is not None
+                finding = self._judge_pile(pieces, seen, failed, warnings)
                 if finding is not None:
                     findings.append(finding)
+                else:
+                    left.setdefault(key[:3], []).append(pieces)
+            for groups in left.values():
+                if seen is not None and len(groups) > 1:
+                    everything = [piece for pieces in groups for piece in pieces]
+                    finding = self._judge_pile(everything, seen, failed, warnings, mixed=True)
+                    if finding is not None:
+                        findings.append(finding)
         finally:
             if reader is not None:
                 reader.close()
@@ -370,6 +358,41 @@ class Scanner:
             score = max(score, result.score)
             signals.extend(result.signals)
         return Assessment(score, tuple(signals))
+
+    def _judge_pile(
+        self,
+        pieces: list[tuple[Segment, str]],
+        visible: _VisibleText,
+        failed: set[str],
+        warnings: list[str],
+        mixed: bool = False,
+    ) -> Finding | None:
+        """The finding for short lines of hidden text gathered from a page, if any."""
+        first = pieces[0][0]
+        bbox = None
+        concealments: list[Concealment] = []
+        for piece, _ in pieces:
+            bbox = _union(bbox, piece.location.bbox)
+            concealments.extend(c for c in piece.concealments if c not in concealments)
+        pile = Segment(
+            "\n".join(piece.text for piece, _ in pieces),
+            dataclasses.replace(first.location, bbox=bbox),
+            tuple(concealments),
+        )
+        text = " ".join(part for _, part in pieces)
+        if letters_in_words(text) < self.config.report.min_hidden_letters:
+            return None
+        own = all(any(c.technique in _OWN_DOING for c in p.concealments) for p, _ in pieces)
+        if (mixed or not own) and not reads_as_prose(text):
+            # Minute or misplaced type comes out of figures in pieces:
+            # gathered, the pieces count only if they make sentences.
+            return None
+        assessment = self._assess(text, True, failed, warnings)
+        repeated = self.config.report.drop_repeated and visible.repeats(text)
+        # The lines of a pile are not lines of the page: all of it counts.
+        return self._report(
+            pile, text, Visibility.HIDDEN, assessment, repeated, False, False, failed, warnings
+        )
 
     def _report(
         self,

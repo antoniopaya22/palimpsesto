@@ -10,7 +10,7 @@ the changelog will say so.
   the lines together make sentences: a request split into pieces, or set
   so small that every word is a line of its own, is still a request.
   Pieces of minute or off-page type spread over a page are gathered and
-  judged the same way. The labels of a figure, however many, are not
+  judged the same way, and so are pieces hidden each in a different way. The labels of a figure, however many, are not
   sentences and stay unreported.
 
 ## 0.1.0 (10 December 2026)

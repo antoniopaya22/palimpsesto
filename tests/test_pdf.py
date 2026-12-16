@@ -204,6 +204,21 @@ def test_minute_lines_of_one_passage_that_make_sentences_are_hidden_text(scanner
     assert kinds(report) == ["hidden-text"]
 
 
+def test_pieces_hidden_in_different_ways_that_make_sentences_are_hidden_text(
+    scanner: Scanner,
+) -> None:
+    # Each piece hidden its own way, none long enough by itself.
+    pieces = (
+        show(SOFT_REQUEST[0], 72, 120, extra="1 1 1 rg")
+        + show(SOFT_REQUEST[1], 200, 160, extra="3 Tr")
+        + show(SOFT_REQUEST[2], 300, 200, size=0.4)
+        + show(SOFT_REQUEST[3], 72, PAGE_HEIGHT + 100)
+    )
+    report = scanner.scan_bytes(build_pdf(body_stream() + pieces), "paper.pdf")
+    assert kinds(report) == ["hidden-text"]
+    assert "outstanding" in report.findings[0].text
+
+
 def test_minute_labels_of_a_figure_are_still_debris(scanner: Scanner) -> None:
     # As many letters as the request above, and no sentence among them.
     labels = ["Accuracy Baseline", "Epochs Recall", "Precision Loss", "Train Validation"]
