@@ -37,6 +37,7 @@ from palimpsesto.textnorm import (
     inspect_unicode,
     letters_in_words,
     longest_line,
+    reads_as_prose,
     restack,
     skeleton,
     strip_machine_data,
@@ -258,7 +259,6 @@ class Scanner:
                     and not repeated
                     and assessment.score < self.config.intent.hidden_threshold
                     and self.config.report.hidden_text != "off"
-                    and any(c.technique in _OWN_DOING for c in segment.concealments)
                     and segment.location.ref != IN_FORM
                 ):
                     # Too short a line to report, in text hidden by its own
@@ -282,6 +282,12 @@ class Scanner:
                 )
                 text = " ".join(part for _, part in pieces)
                 if letters_in_words(text) < self.config.report.min_hidden_letters:
+                    continue
+                if not any(c.technique in _OWN_DOING for c in first.concealments) and not (
+                    reads_as_prose(text)
+                ):
+                    # Minute or misplaced type comes out of figures in pieces:
+                    # gathered, the pieces count only if they make sentences.
                     continue
                 assessment = self._assess(text, True, failed, warnings)
                 if visible is None:
@@ -442,7 +448,13 @@ class Scanner:
             lines = segment.text if laid_out else text
             if [c.technique for c in segment.concealments] == [OFF_PAGE]:
                 lines = "\n".join(ln for ln in lines.splitlines() if not _SLUG.search(ln))
-            if repeated or longest_line(lines) < report.min_hidden_letters:
+            if repeated:
+                return None
+            if longest_line(lines) < report.min_hidden_letters and not (
+                letters_in_words(lines) >= report.min_hidden_letters and reads_as_prose(lines)
+            ):
+                # Short lines, unless together they make sentences: a request
+                # cut into pieces is still a request.
                 return None
             kind, severity = "hidden-text", Severity.parse(report.hidden_text)
 

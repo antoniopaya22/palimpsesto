@@ -152,7 +152,9 @@ class ReportConfig:
     #: finding by itself. Less than that is debris: the axis labels of a cropped
     #: figure, stray characters left by a converter. A Chinese, Japanese or
     #: Korean character counts as three letters. Outside PDF, where a line break
-    #: says nothing about layout, the whole text counts as one line.
+    #: says nothing about layout, the whole text counts as one line. Short lines
+    #: that together make sentences count together: a request cut into pieces is
+    #: still a request.
     min_hidden_letters: int = 24
     #: Hidden text that is also printed in plain sight, as slide overlays and
     #: draft pages left under the typeset one are, is not reported unless it

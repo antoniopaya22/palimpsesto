@@ -4,6 +4,15 @@ Notable changes, newest first. Versions follow [semantic versioning](https://sem
 before 1.0 a minor version may change defaults or the meaning of a setting, and
 the changelog will say so.
 
+## Unreleased
+
+- Hidden text in a PDF cut into lines too short to report is reported when
+  the lines together make sentences: a request split into pieces, or set
+  so small that every word is a line of its own, is still a request.
+  Pieces of minute or off-page type spread over a page are gathered and
+  judged the same way. The labels of a figure, however many, are not
+  sentences and stay unreported.
+
 ## 0.1.0 (10 December 2026)
 
 First version.

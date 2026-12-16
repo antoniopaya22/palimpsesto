@@ -418,3 +418,52 @@ def longest_line(text: str) -> int:
         ),
         default=0,
     )
+
+
+# The commonest words of the languages the lexicons cover with an alphabet:
+# articles, prepositions, pronouns, auxiliaries. Prose is full of them; the
+# labels of a figure, a table's headings and the debris of a converter are not.
+_FUNCTION_WORDS = frozenset(
+    word
+    for line in (
+        # English
+        "a an the of to in on at by for from with as and or but not no is are was were be been",
+        "it its this that these those there here which who what when if so than then into",
+        "over under about should would will can may must you your we our they their he she all",
+        # Spanish
+        "el la los las un una unos unas de del al en con por para como que y o pero no es son",
+        "fue ser este esta estos estas ese esa se su sus lo le les más muy cuando si todos todas",
+        # French
+        "le la les un une des du de au aux en dans sur par pour avec comme que qui et ou mais",
+        "ne pas est sont été être ce cette ces il elle ils nous vous leur son sa ses plus",
+        "tous toutes tout toute",
+        # German
+        "der die das den dem des ein eine einer eines einem und oder aber nicht ist sind war",
+        "sein im in am an auf aus bei mit von zu zum zur für als wie dass es sie er wir",
+        "diese dieser dieses alle",
+        # Portuguese
+        "o os um uma uns umas do da dos das no na nos nas ao à com por para como que e ou",
+        "mas não é são foi ser este esta isto esse essa seu sua mais quando se",
+        # Italian
+        "il lo gli i una di dei della delle nel nella con per come che e o ma non è sono",
+        "questo questa suo sua più tutti tutte",
+    )
+    for word in line.split()
+)
+
+
+def reads_as_prose(text: str) -> bool:
+    """Whether a text is written in sentences rather than being a list of labels.
+
+    At least five words of two letters or more, a fifth of them the small words
+    that hold a sentence together, two different ones of those, and few single
+    letters, which is what spaced-out headings and the panels of a figure
+    leave. A request to a model is prose; the words left in a cropped figure,
+    however many, rarely are.
+    """
+    tokens = re.findall(r"[^\W\d_]+", text)
+    words = [w.casefold() for w in tokens if len(w) > 1]
+    if len(words) < 5 or len(tokens) - len(words) > 0.25 * len(tokens):
+        return False
+    small = [w for w in words if w in _FUNCTION_WORDS]
+    return len(small) >= 0.2 * len(words) and len(set(small)) >= 2
