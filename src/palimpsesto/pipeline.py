@@ -79,6 +79,9 @@ _NEEDS_READING = (TEXT_LAYER, ACTUAL_TEXT)
 # figure that was scaled down.
 _OWN_DOING = frozenset({"pdf.background-colour", "pdf.invisible-render-mode", "pdf.squeezed"})
 
+# Faint text gathered with the rest of a page: a sentence or so at most.
+_FAINT_LETTERS = 100
+
 _NOT_READABLE = Concealment(
     "render.not-readable",
     Visibility.HIDDEN,
@@ -159,6 +162,10 @@ class Scanner:
         findings: list[Finding] = []
         failed: set[str] = set()
         piles: dict[tuple[object, ...], list[tuple[Segment, str]]] = {}
+        # Every short piece of a page that was not reported, hidden or faint,
+        # in reading order: the pieces of one request may be hidden in
+        # different ways.
+        pieces_of: dict[tuple[object, ...], list[_Piece]] = {}
         try:
             if reader is not None and self.config.ocr.scope == "all":
                 reader.prefetch(_lines_to_read(segments))
@@ -266,28 +273,62 @@ class Scanner:
                     # the page, and the lot is judged below.
                     where = segment.location
                     techniques = tuple(c.technique for c in segment.concealments)
-                    piles.setdefault((where.part, where.page, where.ref, techniques), []).append(
-                        (segment, text)
+                    pile = (where.part, where.page, where.ref, techniques)
+                    piles.setdefault(pile, []).append((segment, text))
+                    pieces_of.setdefault(pile[:3], []).append(
+                        _Piece(segment, text, pile, unverified)
+                    )
+                elif (
+                    fmt == "pdf"
+                    and visibility in (Visibility.OBSCURED, Visibility.OUT_OF_BAND)
+                    and not repeated
+                    and assessment.score < self.config.intent.hidden_threshold
+                    and segment.location.page is not None
+                    and segment.location.ref != IN_FORM
+                    and not any(c.technique.startswith("text.") for c in segment.concealments)
+                    and letters_in_words(text) <= _FAINT_LETTERS
+                ):
+                    # A few words in pale or minute type, or in the text layer
+                    # of a scanned page, that say nothing to a model. Figures
+                    # and scans leave such words everywhere; they count only
+                    # as part of a request whose other pieces are elsewhere on
+                    # the page.
+                    where = segment.location
+                    pieces_of.setdefault((where.part, where.page, where.ref), []).append(
+                        _Piece(segment, text, None, unverified)
                     )
 
             # Each kind of hiding on a page first on its own; then what is
             # left of a page, all kinds together, for a request whose pieces
             # were hidden in different ways.
-            left: dict[tuple[object, ...], list[list[tuple[Segment, str]]]] = {}
-            seen = visible if visible is not None or not piles else _VisibleText(segments)
+            done: set[tuple[object, ...]] = set()
+            seen = visible if visible is not None or not pieces_of else _VisibleText(segments)
             for key, pieces in piles.items():
-                assert seen is not None
+                assert seen is not None  # piles are pieces of pages too
                 finding = self._judge_pile(pieces, seen, failed, warnings)
                 if finding is not None:
                     findings.append(finding)
-                else:
-                    left.setdefault(key[:3], []).append(pieces)
-            for groups in left.values():
-                if seen is not None and len(groups) > 1:
-                    everything = [piece for pieces in groups for piece in pieces]
-                    finding = self._judge_pile(everything, seen, failed, warnings, mixed=True)
-                    if finding is not None:
-                        findings.append(finding)
+                    done.add(key)
+            for page_pieces in pieces_of.values():
+                rest = [p for p in page_pieces if p.pile not in done]
+                hidden = {p.pile for p in rest if p.pile is not None}
+                faint = any(p.pile is None for p in rest)
+                # Pieces of more than one kind, or several faint ones: judged
+                # once more, all together.
+                if len(hidden) + sum(p.pile is None for p in rest) < 2:
+                    continue
+                assert seen is not None
+                finding = self._judge_pile(
+                    [(p.segment, p.text) for p in rest],
+                    seen,
+                    failed,
+                    warnings,
+                    mixed=True,
+                    faint=faint,
+                    unverified=any(p.unverified for p in rest),
+                )
+                if finding is not None:
+                    findings.append(finding)
         finally:
             if reader is not None:
                 reader.close()
@@ -366,8 +407,15 @@ class Scanner:
         failed: set[str],
         warnings: list[str],
         mixed: bool = False,
+        faint: bool = False,
+        unverified: bool = False,
     ) -> Finding | None:
-        """The finding for short lines of hidden text gathered from a page, if any."""
+        """The finding for short lines of hidden text gathered from a page, if any.
+
+        `mixed`: the pieces were hidden in different ways. `faint`: some of
+        them are only pale, minute or in the text layer of a scanned page, and
+        then the lot is reported only if it asks something of a model.
+        """
         first = pieces[0][0]
         bbox = None
         concealments: list[Concealment] = []
@@ -383,15 +431,33 @@ class Scanner:
         if letters_in_words(text) < self.config.report.min_hidden_letters:
             return None
         own = all(any(c.technique in _OWN_DOING for c in p.concealments) for p, _ in pieces)
-        if (mixed or not own) and not reads_as_prose(text):
-            # Minute or misplaced type comes out of figures in pieces:
-            # gathered, the pieces count only if they make sentences.
-            return None
+        threshold = self.config.intent.hidden_threshold
         assessment = self._assess(text, True, failed, warnings)
+        prose = reads_as_prose(text)
+        if faint and assessment.score < threshold:
+            if not prose:
+                return None
+            # Sentences, and no rule knows them: the detectors kept for text
+            # about to be reported decide.
+            second = self._assess(text, True, failed, warnings, late=True)
+            if second.score < threshold:
+                return None
+            assessment = Assessment(second.score, (*assessment.signals, *second.signals))
+        elif (mixed or not own) and not prose and assessment.score < threshold:
+            # Minute or misplaced type comes out of figures in pieces:
+            # gathered, the pieces count only if they make sentences, or if
+            # what they say is plainly addressed to a model.
+            return None
+        visibilities = {p.visibility for p, _ in pieces}
+        visibility = next(
+            v
+            for v in (Visibility.HIDDEN, Visibility.OUT_OF_BAND, Visibility.OBSCURED)
+            if v in visibilities
+        )
         repeated = self.config.report.drop_repeated and visible.repeats(text)
         # The lines of a pile are not lines of the page: all of it counts.
         return self._report(
-            pile, text, Visibility.HIDDEN, assessment, repeated, False, False, failed, warnings
+            pile, text, visibility, assessment, repeated, unverified, False, failed, warnings
         )
 
     def _report(
@@ -578,6 +644,17 @@ def _split_unread(segment: Segment, reader: DocumentReader) -> list[Segment]:
         Segment("\n".join(read), segment.location, segment.concealments),
         Segment("\n".join(unread), segment.location, (*segment.concealments, _NOT_READABLE)),
     ]
+
+
+@dataclasses.dataclass(frozen=True, slots=True)
+class _Piece:
+    """A short piece of a page left unreported, to be judged with the others."""
+
+    segment: Segment
+    text: str
+    #: The pile of hidden text it belongs to; None for a faint piece.
+    pile: tuple[object, ...] | None
+    unverified: bool
 
 
 class _VisibleText:
