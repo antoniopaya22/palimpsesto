@@ -1,6 +1,6 @@
 """Prompt injection detector for documents."""
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 from palimpsesto.config import Config, ConfigError, load_config
 from palimpsesto.extract import ExtractionError

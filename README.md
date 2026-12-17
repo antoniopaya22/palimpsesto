@@ -301,7 +301,7 @@ repository* button gives the reference from [CITATION.cff](https://github.com/an
   author  = {Payá González, Antonio},
   title   = {palimpsesto: a prompt injection detector for documents},
   url     = {https://github.com/antoniopaya22/palimpsesto},
-  version = {0.1.0},
+  version = {0.1.1},
   license = {Apache-2.0}
 }
 ```

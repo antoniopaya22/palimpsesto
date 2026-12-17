@@ -33,7 +33,7 @@ Check it:
 
 ```console
 $ palimpsesto --version
-palimpsesto 0.1.0
+palimpsesto 0.1.1
 ```
 
 The only dependencies are [pypdfium2](https://github.com/pypdfium2-team/pypdfium2)

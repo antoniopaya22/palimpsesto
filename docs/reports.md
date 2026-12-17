@@ -50,7 +50,7 @@ object.
 ```json
 {
   "schema": 1,
-  "tool": {"name": "palimpsesto", "version": "0.1.0"},
+  "tool": {"name": "palimpsesto", "version": "0.1.1"},
   "source": "submission.pdf",
   "format": "pdf",
   "sha256": "d7ee6596caccf683f4405d0f29fbce628bcfa720fdd0f9e40156baf230b477a9",
@@ -125,7 +125,7 @@ object with only `schema`, `tool`, `source`, `verdict` set to `error`, and
 `error`, which says why:
 
 ```json
-{"schema": 1, "tool": {"name": "palimpsesto", "version": "0.1.0"},
+{"schema": 1, "tool": {"name": "palimpsesto", "version": "0.1.1"},
  "source": "papers/broken.pdf", "verdict": "error",
  "error": "cannot open PDF: Failed to load document (PDFium: Data format error)."}
 ```

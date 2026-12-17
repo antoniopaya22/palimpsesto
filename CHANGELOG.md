@@ -4,14 +4,22 @@ Notable changes, newest first. Versions follow [semantic versioning](https://sem
 before 1.0 a minor version may change defaults or the meaning of a setting, and
 the changelog will say so.
 
-## Unreleased
+## 0.1.1 (17 December 2026)
 
-- Hidden text in a PDF cut into lines too short to report is reported when
-  the lines together make sentences: a request split into pieces, or set
-  so small that every word is a line of its own, is still a request.
-  Pieces of minute or off-page type spread over a page are gathered and
-  judged the same way, and so are pieces hidden each in a different way. The labels of a figure, however many, are not
-  sentences and stay unreported.
+PDF: requests cut into pieces too short to report one by one.
+
+- Hidden text cut into lines too short to report is reported when the
+  lines together make sentences: a request split into pieces, or set so
+  small that every word is a line of its own, is still a request. Pieces
+  of minute or off-page type spread over a page are gathered and judged
+  the same way, and so are pieces hidden each in a different way. The
+  labels of a figure, however many, are not sentences and stay unreported.
+- Pieces gathered this way that do not read as sentences are reported all
+  the same when what they say is plainly addressed to a model.
+- Short lines of pale or minute type, and of the text layer of a scanned
+  page, are gathered with the hidden pieces of the same page. They count
+  only when the whole asks something of a model: on their own they are
+  what figures and scans leave on every page.
 
 ## 0.1.0 (10 December 2026)
 

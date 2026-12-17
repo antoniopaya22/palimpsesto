@@ -32,7 +32,7 @@ Compruébalo:
 
 ```console
 $ palimpsesto --version
-palimpsesto 0.1.0
+palimpsesto 0.1.1
 ```
 
 Las únicas dependencias son [pypdfium2](https://github.com/pypdfium2-team/pypdfium2)
