@@ -16,6 +16,7 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/antoniopaya22/palimpsesto/ci.yml?branch=main&label=CI)](https://github.com/antoniopaya22/palimpsesto/actions/workflows/ci.yml)
 [![Docs](https://img.shields.io/github/actions/workflow/status/antoniopaya22/palimpsesto/docs.yml?branch=main&label=docs)](https://antoniopaya22.github.io/palimpsesto/)
 [![License](https://img.shields.io/pypi/l/palimpsesto-scan?color=blue)](https://github.com/antoniopaya22/palimpsesto/blob/main/LICENSE)
+[![DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.25389572-1682D4)](https://doi.org/10.5281/zenodo.25389572)
 <br>
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![Checked with mypy](https://img.shields.io/badge/mypy-checked-2a6db2)](https://mypy-lang.org/)
@@ -301,10 +302,14 @@ repository* button gives the reference from [CITATION.cff](https://github.com/an
   author  = {Payá González, Antonio},
   title   = {palimpsesto: a prompt injection detector for documents},
   url     = {https://github.com/antoniopaya22/palimpsesto},
+  doi     = {10.5281/zenodo.25389572},
   version = {0.1.1},
   license = {Apache-2.0}
 }
 ```
+
+The DOI covers the versions archived on Zenodo. The first one is the build used for the
+published measurements, frozen before 0.1.1; to run palimpsesto, install the latest release.
 
 ## Licence
 
