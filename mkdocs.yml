@@ -5,7 +5,7 @@ repo_url: https://github.com/antoniopaya22/palimpsesto
 repo_name: antoniopaya22/palimpsesto
 edit_uri: edit/main/docs/
 docs_dir: docs
-copyright: Copyright &copy; 2026 Antonio Payá González
+copyright: Copyright &copy; 2026 <a href="https://antoniopaya22.github.io/">Antonio Payá González</a>
 
 theme:
   name: material
@@ -39,6 +39,7 @@ theme:
     - toc.follow
 
 hooks:
+  - overrides/seo.py
   - hooks/cli_help.py
 
 nav:
